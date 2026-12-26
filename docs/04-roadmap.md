@@ -57,7 +57,7 @@ Mountain hits simply reset the plane until Phase 2.
 
 ## Phase 2: Combat
 
-**Status (27 December 2026):** built and waiting for your approval. A real phone has not been tested yet.
+**Status (27 December 2026):** approved. A real phone has not been tested yet.
 
 | Measured | Result |
 |---|---|
@@ -88,13 +88,25 @@ Easy bots left alone often do not finish a fight within 5 minutes. The storm in 
 
 ## Phase 3: Full round
 
-- [ ] Round flow: countdown, gun lock, round, results, next round
-- [ ] Storm, final health loss and warnings
-- [ ] Scoring, multiplier, assists, crash credit, places, crown
-- [ ] Spectating and fast-forward
-- [ ] Full HUD, radar, scoreboard, title screen and practice menu
-- [ ] All sounds, and personal best saved on the device
-- [ ] Room connection interface, ready for Phase 4
+**Status (27 December 2026):** approved. A real phone has not been tested yet.
+
+| Measured | Result |
+|---|---|
+| Simulated rounds | 1,002 of 1,002 ended with a winner or a shared win, all under 5 minutes |
+| Average round, 8 bots | Easy 217 s, normal 107 s, hard 59 s (20 rounds each) |
+| Download, compressed | About 166 KB |
+| Drawing a 1080p frame with the storm, GTX 1050 Ti | About 1.7 ms |
+| Skipping to the results | About 1 s |
+
+In those rounds the storm took 57 of 140 easy bots, 2 normal and no hard ones. The likely cause is that easy bots turn too gently to stay inside the small final area. This has not been checked.
+
+- [x] Round flow: countdown, gun lock, round, results, next round
+- [x] Storm, final health loss and warnings
+- [x] Scoring, multiplier, assists, crash credit, places, crown
+- [x] Spectating and fast-forward
+- [x] Full HUD, radar, scoreboard, title screen and practice menu
+- [x] All sounds, and personal best saved on the device
+- [x] Room connection interface, ready for Phase 4
 
 **Tests:** all scoring rules, same-tick ties, storm damage, and 1,000 simulated rounds that all end with a winner or a shared win.
 

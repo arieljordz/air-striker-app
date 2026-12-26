@@ -40,7 +40,7 @@ test('bots rarely crash, and do shoot each other down', () => {
     const world = bots(all('normal'), seed);
     for (let i = 0; i < 120 * TICK_RATE && planesLeft(world) > 1; i++) {
       stepWorld(world, []);
-      for (const e of world.events) if (e.type === 'out') e.crashed ? crashes++ : shotDown++;
+      for (const e of world.events) if (e.type === 'out') e.cause === 'crash' ? crashes++ : shotDown++;
     }
   }
   expect(shotDown).toBeGreaterThan(40);

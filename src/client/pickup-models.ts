@@ -1,6 +1,7 @@
 import { BoxGeometry, Color, ConeGeometry, Mesh, MeshLambertMaterial, OctahedronGeometry, TorusGeometry, type BufferGeometry, type Scene } from 'three';
 import type { MapData, PickupKind } from '../sim/maps/types';
 import type { World } from '../sim/state';
+import { pickupReady } from '../sim/storm';
 import { merge, tint } from './geometry';
 
 export const PICKUP_COLOURS: Record<PickupKind, Color> = {
@@ -51,7 +52,7 @@ export class PickupModels {
 
   update(world: World, time: number): void {
     this.meshes.forEach((mesh, i) => {
-      mesh.visible = world.pickups[i] === 0;
+      mesh.visible = pickupReady(world, i);
       mesh.rotation.y = time * 1.4 + i;
       mesh.position.y = world.map.pickups[i]!.y + Math.sin(time * 1.6 + i) * 1.5;
     });

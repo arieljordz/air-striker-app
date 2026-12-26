@@ -5,6 +5,7 @@ import type { MapData } from './maps/types';
 import { clamp, wrapAngle } from './math';
 import { nextRandom, randomRange } from './rng';
 import { NOBODY, type BotBrain, type BotSkill, type Fighter, type World } from './state';
+import { pickupReady } from './storm';
 import { hitsObstacle, isAboveLand, surfaceHeight } from './terrain';
 
 const me = createMotion();
@@ -68,9 +69,16 @@ export function thinkBot(world: World, f: Fighter, brain: BotBrain): PlaneInput 
   }
 
   let turn: number = skill.turn;
+  const { storm } = world;
   if (Math.hypot(f.x, f.z) > world.map.radius - BOT.edgeMargin) {
     heading.yaw = Math.atan2(-f.x, f.z);
     input.boost = false;
+  }
+  if (storm.active) {
+    const margin = Math.min(BOT.stormMargin, storm.radius * BOT.stormMarginShare);
+    const out = Math.hypot(f.x - storm.x, f.z - storm.z) - storm.radius;
+    if (out > -margin) heading.yaw = Math.atan2(storm.x - f.x, f.z - storm.z);
+    if (out > 0) input.boost = true;
   }
   if (avoidGround(world.map, f)) {
     // Staying alive is not a matter of skill
@@ -175,7 +183,7 @@ function roam(world: World, f: Fighter, brain: BotBrain): void {
   let nearest = Infinity;
   if (f.health < BOT.seekRepairBelow || choice < 0.25) {
     map.pickups.forEach((spot, i) => {
-      if (world.pickups[i]! > 0 || (f.health < BOT.seekRepairBelow && spot.kind !== 'repair')) return;
+      if (!pickupReady(world, i) || !isSafe(world, spot.x, spot.z) || (f.health < BOT.seekRepairBelow && spot.kind !== 'repair')) return;
       const distance = Math.hypot(spot.x - f.x, spot.y - f.y, spot.z - f.z);
       if (distance < nearest) {
         nearest = distance;
@@ -199,11 +207,15 @@ function roam(world: World, f: Fighter, brain: BotBrain): void {
     if (nearest < Infinity) return;
   }
   const angle = randomRange(rng, 0, Math.PI * 2);
-  const away = Math.sqrt(nextRandom(rng)) * map.radius * 0.7;
-  goal.x = Math.cos(angle) * away;
-  goal.z = Math.sin(angle) * away;
+  const { storm } = world;
+  const away = Math.sqrt(nextRandom(rng)) * storm.radius * 0.7;
+  goal.x = storm.x + Math.cos(angle) * away;
+  goal.z = storm.z + Math.sin(angle) * away;
   goal.y = surfaceHeight(map, goal.x, goal.z) + randomRange(rng, 60, 260);
 }
+
+const isSafe = (world: World, x: number, z: number): boolean =>
+  Math.hypot(x - world.storm.x, z - world.storm.z) < world.storm.radius * 0.85;
 
 function blocked(map: MapData, f: Fighter, yaw: number, pitch: number): boolean {
   const flat = Math.cos(pitch) * f.speed;

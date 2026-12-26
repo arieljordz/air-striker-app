@@ -67,6 +67,8 @@ export interface MapData {
   obstacles: Obstacle[];
   spawns: SpawnPoint[];
   pickups: PickupSpot[];
+  /** Places where the storm may close in. The air around each must be easy to fly in. */
+  stormEnds: { x: number; z: number }[];
   clouds: { count: number; minHeight: number; maxHeight: number };
   trees: number;
   look: MapLook;

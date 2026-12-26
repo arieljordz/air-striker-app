@@ -106,4 +106,40 @@ export const BOT = {
   groundMargin: 20,
   obstacleMargin: 13,
   edgeMargin: 160,
+  /** Distance kept from the storm wall, as a share of the safe radius when that is smaller. */
+  stormMargin: 140,
+  stormMarginShare: 0.3,
+} as const;
+
+export const ROUND = {
+  countdownSeconds: 5,
+  gunLockSeconds: 3,
+  resultsSeconds: 12,
+} as const;
+
+/** Times are seconds from the start of the round. */
+export const STORM = {
+  startAt: 90,
+  closedAt: 240,
+  finalAt: 270,
+  /** The first wall stands this far outside the arena edge. */
+  startMargin: 60,
+  endRadius: 300,
+  /** Health lost per second outside the safe area, when the storm starts and once it has closed. */
+  damageStart: 5,
+  damageEnd: 15,
+  /** At the end everyone loses health: this much per second, growing by this much each second. */
+  finalLoss: 1,
+  finalLossGrowth: 0.2,
+  warnBefore: 10,
+} as const;
+
+export const SCORE = {
+  elimination: 100,
+  maxMultiplier: 5,
+  assist: 40,
+  assistDamage: 30,
+  assistSeconds: 8,
+  leaderBonus: 50,
+  places: [500, 250, 100],
 } as const;

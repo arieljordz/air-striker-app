@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { createLead, createMotion, leadShot, motionOf } from '../src/sim/aim';
-import { COMBAT, PICKUPS, TICK_RATE } from '../src/sim/const';
+import { COMBAT, PICKUPS, ROUND, TICK_RATE } from '../src/sim/const';
 import { idleInput, type PlaneInput } from '../src/sim/flight';
 import { coralIslands as map } from '../src/sim/maps/coral-islands';
 import type { Fighter, GameEvent, World } from '../src/sim/state';
@@ -12,6 +12,7 @@ const trigger: PlaneInput = { ...idleInput(), fire: true };
 /** Humans only, so nothing moves unless a test says so. High over open sea, all facing -Z. */
 function duel(count = 2): World {
   const world = createWorld(map, 1, Array.from({ length: count }, (_, i) => ({ name: `P${i}` })));
+  world.tick = ROUND.gunLockSeconds * TICK_RATE;
   world.fighters.forEach((f, i) => place(f, -300 + i * 300, 400, 1400));
   return world;
 }
@@ -78,7 +79,7 @@ describe('hits', () => {
     place(world.fighters[1]!, -300, 400, 1200);
     const seen = run(world, 2, [trigger]);
     expect(seen.filter((e) => e.type === 'hit')).toHaveLength(COMBAT.health / COMBAT.damage);
-    expect(seen.filter((e) => e.type === 'out')).toEqual([{ type: 'out', victim: 1, by: 0, crashed: false }]);
+    expect(seen.filter((e) => e.type === 'out')).toMatchObject([{ victim: 1, by: 0, cause: 'shot' }]);
     expect(world.fighters[0]!.eliminations).toBe(1);
     expect(planesLeft(world)).toBe(1);
   });
@@ -145,7 +146,7 @@ describe('eliminations', () => {
     victim.lastHitTick = world.tick - seconds * TICK_RATE;
     place(victim, 372, 45, -838); // inside the arch
     stepWorld(world, []);
-    expect(world.events).toContainEqual({ type: 'out', victim: 1, by, crashed: true });
+    expect(world.events).toContainEqual(expect.objectContaining({ type: 'out', victim: 1, by, cause: 'crash' }));
   });
 
   test('planes pass through each other', () => {

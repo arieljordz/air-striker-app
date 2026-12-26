@@ -55,6 +55,10 @@ Development-only type packages (`@types/node`, `@types/three`, `@types/ws`, `@ty
 | 41 | Do pickups get used up when not needed? | Repair and boost stay for others if the plane is already full |
 | 42 | Can bots see perfectly? | No. They act on where an enemy was at their last decision, and get no aim assist |
 | 43 | Choosing bot skill before menus exist | From the page address, until the practice menu in Phase 3 |
+| 45 | What does the title scene show? | Eight bots in a real fight, seen from in front of one plane |
+| 46 | Which ways to play are on the title screen? | Only Practice for now. Find match and Play with friends appear when they work |
+| 47 | Enemy pointers now that there is a radar | Kept, because both are useful. The radar reaches 1,200 m and shows the leader with a gold ring |
+| 48 | Personal best | Kept for each place and bot skill. Rounds you leave early do not count |
 | 44 | Auto-fire on touch | On, and it pauses before the gun overheats. The setting to turn it off comes in Phase 7 |
 
 ## Rounds and storm

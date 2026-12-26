@@ -1,14 +1,17 @@
-import { Vector3, type MeshBasicMaterial, type Scene } from 'three';
+import { ConeGeometry, CylinderGeometry, Mesh, MeshBasicMaterial, Vector3, type Scene } from 'three';
 import type { Fighter, GameEvent, World } from '../sim/state';
 import { COMBAT } from '../sim/const';
 import type { MapData } from '../sim/maps/types';
-import { lerp, wrapAngle } from '../sim/math';
+import { clamp, lerp, wrapAngle } from '../sim/math';
 import { hitsObstacle, surfaceHeight } from '../sim/terrain';
 import type { PlaneView } from './camera';
 import type { Effects } from './effects';
+import { merge, tint } from './geometry';
 import { createPlaneModel, type PlaneModel } from './plane-model';
 
 export const PLANE_COLOURS = [0xff5a4d, 0x3d8bff, 0xffc21a, 0x9a63f5, 0x27b86f, 0xff8a1f, 0xff74b8, 0x14b3bd] as const;
+
+export const cssColour = (id: number): string => `#${PLANE_COLOURS[id]!.toString(16).padStart(6, '0')}`;
 
 const SMOKE_BELOW = 0.4;
 const FIRE_BELOW = 0.2;
@@ -37,16 +40,28 @@ function copyView(from: PlaneView, to: PlaneView): void {
   to.speed = from.speed;
 }
 
+function createCrown(): Mesh {
+  const points = Array.from({ length: 5 }, (_, i) => {
+    const angle = (i / 5) * Math.PI * 2;
+    return tint(new ConeGeometry(0.42, 1.1, 4).translate(Math.cos(angle) * 0.95, 0.8, Math.sin(angle) * 0.95), 0xffd24a);
+  });
+  const band = tint(new CylinderGeometry(1.25, 1.1, 0.7, 10), 0xffc21a);
+  return new Mesh(merge([band, ...points]), new MeshBasicMaterial({ vertexColors: true, fog: false }));
+}
+
 /** Draws every plane, blended between ticks, with its shadow, smoke and wreck. */
 export class Fleet {
   private readonly seats: Seat[];
   private readonly tip = new Vector3();
+  private readonly crown = createCrown();
+  onExplode: (x: number, y: number, z: number) => void = () => {};
 
   constructor(
     scene: Scene,
     private readonly map: MapData,
     private readonly effects: Effects,
   ) {
+    scene.add(this.crown);
     this.seats = PLANE_COLOURS.map((colour) => {
       const model = createPlaneModel(colour);
       scene.add(model.root, model.shadow);
@@ -66,7 +81,7 @@ export class Fleet {
   reset(world: World): void {
     this.seats.forEach((seat, i) => {
       const f = world.fighters[i];
-      seat.gone = !f;
+      seat.gone = !f?.alive;
       seat.wreck = null;
       if (!f) return;
       copyView(f, seat.before);
@@ -83,7 +98,7 @@ export class Fleet {
     const f = world.fighters[e.victim]!;
     const seat = this.seats[e.victim]!;
     copyView(f, seat.view);
-    if (e.crashed) {
+    if (e.cause === 'crash') {
       this.explode(seat);
       return;
     }
@@ -102,17 +117,27 @@ export class Fleet {
     const { x, y, z } = seat.view;
     const ground = surfaceHeight(this.map, x, z);
     this.effects.explode(x, Math.max(y, ground + 1), z, ground <= this.map.seaLevel && y < ground + 12);
+    this.onExplode(x, y, z);
     seat.wreck = null;
     seat.gone = true;
   }
 
-  update(world: World, alpha: number, dt: number): void {
+  update(world: World, alpha: number, dt: number, camera: Vector3): void {
     this.seats.forEach((seat, i) => {
       const f = world.fighters[i];
       if (f?.alive) blend(seat, f, alpha);
       else if (seat.wreck) this.fall(seat, seat.wreck, dt);
       this.draw(seat, f, dt);
     });
+    const leader = world.fighters[world.leader];
+    this.crown.visible = !!leader?.alive;
+    if (leader?.alive) {
+      const v = this.view(leader.id);
+      this.crown.position.set(v.x, v.y + 3.8, v.z);
+      // Small on the plane being followed, readable on the others
+      this.crown.scale.setScalar(clamp(this.crown.position.distanceTo(camera) / 45, 0.55, 5));
+      this.crown.rotation.y += dt * 1.5;
+    }
   }
 
   private fall(seat: Seat, wreck: NonNullable<Seat['wreck']>, dt: number): void {

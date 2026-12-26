@@ -1,9 +1,11 @@
 import { createBrain, thinkBot } from './bots';
-import { COMBAT, DT, PICKUPS, TICK_RATE } from './const';
+import { COMBAT, DT, PICKUPS } from './const';
 import { createPlane, idleInput, stepPlane, type PlaneInput } from './flight';
 import type { MapData } from './maps/types';
 import { createRng } from './rng';
+import { resolveEliminations } from './scoring';
 import { NOBODY, type BotSkill, type Fighter, type World } from './state';
+import { createStorm, gunsLocked, pickupReady, updateStorm } from './storm';
 import { createBullets, moveBullets, updateGun } from './weapons';
 
 export interface Entrant {
@@ -12,18 +14,23 @@ export interface Entrant {
   bot?: BotSkill;
 }
 
-export function createWorld(map: MapData, seed: number, entrants: Entrant[]): World {
+/** `shift` moves everyone round the starting circle, so players do not always begin in the same place. */
+export function createWorld(map: MapData, seed: number, entrants: Entrant[], shift = 0): World {
+  const rng = createRng(seed);
   const world: World = {
     map,
-    rng: createRng(seed),
+    rng,
     tick: 0,
     fighters: [],
     bullets: createBullets(),
     pickups: map.pickups.map(() => 0),
+    storm: createStorm(map, rng),
+    leader: NOBODY,
+    over: false,
     events: [],
   };
   world.fighters = entrants.map(({ name, bot }, id): Fighter => {
-    const plane = createPlane(map.spawns[id % map.spawns.length]!);
+    const plane = createPlane(map.spawns[(id + shift) % map.spawns.length]!);
     return {
       ...plane,
       id,
@@ -39,6 +46,11 @@ export function createWorld(map: MapData, seed: number, entrants: Entrant[]): Wo
       lastHitBy: NOBODY,
       lastHitTick: 0,
       eliminations: 0,
+      assists: 0,
+      score: 0,
+      place: 0,
+      recentDamage: [],
+      stormed: false,
       out: false,
       fromX: plane.x,
       fromY: plane.y,
@@ -66,10 +78,12 @@ export function stepWorld(world: World, inputs: readonly (PlaneInput | undefined
     stepPlane(f, orders[i]!, map);
   });
   moveBullets(world);
+  const locked = gunsLocked(world);
   fighters.forEach((f, i) => {
-    if (f.alive) updateGun(world, f, orders[i]!.fire);
+    if (f.alive) updateGun(world, f, orders[i]!.fire && !locked);
   });
   updatePickups(world);
+  updateStorm(world);
   resolveEliminations(world);
 }
 
@@ -79,6 +93,7 @@ function updatePickups(world: World): void {
       world.pickups[i] = Math.max(0, world.pickups[i]! - DT);
       return;
     }
+    if (!pickupReady(world, i)) return;
     for (const f of world.fighters) {
       if (!f.alive || f.health <= 0) continue;
       if ((f.x - spot.x) ** 2 + (f.y - spot.y) ** 2 + (f.z - spot.z) ** 2 > PICKUPS.reach ** 2) continue;
@@ -98,21 +113,6 @@ function updatePickups(world: World): void {
       break;
     }
   });
-}
-
-/** Runs once per tick for everyone, so planes that fall together are treated the same. */
-function resolveEliminations(world: World): void {
-  for (const f of world.fighters) {
-    const crashed = !f.alive;
-    if (f.out || (!crashed && f.health > 0)) continue;
-    f.alive = false;
-    f.out = true;
-    f.health = 0;
-    const recent = world.tick - f.lastHitTick <= COMBAT.crashCreditSeconds * TICK_RATE;
-    const by = f.lastHitBy !== NOBODY && recent ? f.lastHitBy : null;
-    if (by !== null) world.fighters[by]!.eliminations++;
-    world.events.push({ type: 'out', victim: f.id, by, crashed });
-  }
 }
 
 export const planesLeft = (world: World): number => world.fighters.reduce((n, f) => n + (f.alive ? 1 : 0), 0);

@@ -50,6 +50,14 @@ export interface Fighter extends Plane {
   lastHitBy: number;
   lastHitTick: number;
   eliminations: number;
+  assists: number;
+  score: number;
+  /** Finishing place, or 0 while still flying. */
+  place: number;
+  /** Damage taken lately, used to work out assists. */
+  recentDamage: { by: number; amount: number; tick: number }[];
+  /** True when the storm took the last of the plane's health. */
+  stormed: boolean;
   /** Set once the elimination has been announced and credited. */
   out: boolean;
   /** Position at the start of the tick. */
@@ -68,8 +76,23 @@ export interface Bullet extends Motion {
 export type GameEvent =
   | { type: 'hit'; victim: number; by: number; x: number; y: number; z: number }
   | { type: 'splash'; x: number; y: number; z: number; water: boolean }
-  | { type: 'out'; victim: number; by: number | null; crashed: boolean }
+  | { type: 'out'; victim: number; by: number | null; cause: 'shot' | 'crash' | 'storm'; points: number }
+  | { type: 'assist'; plane: number; victim: number }
+  | { type: 'over'; winners: number[] }
   | { type: 'pickup'; plane: number; spot: number; kind: PickupKind };
+
+export interface Storm {
+  active: boolean;
+  /** The safe area now. */
+  x: number;
+  z: number;
+  radius: number;
+  /** Where the safe area is shrinking to. */
+  endX: number;
+  endZ: number;
+  /** Health lost per second outside. */
+  damage: number;
+}
 
 export interface World {
   map: MapData;
@@ -79,6 +102,11 @@ export interface World {
   bullets: Bullet[];
   /** Seconds until each pickup returns. 0 means it is there. */
   pickups: number[];
+  storm: Storm;
+  /** The flying plane with the most points, which wears the crown. */
+  leader: number;
+  /** Set when the round is decided. */
+  over: boolean;
   /** What happened in the latest tick. */
   events: GameEvent[];
 }

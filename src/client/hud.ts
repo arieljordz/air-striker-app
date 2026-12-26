@@ -1,13 +1,18 @@
 import { Vector3, type PerspectiveCamera, type WebGLRenderer } from 'three';
 import type { Aim } from '../sim/aim';
-import { COMBAT } from '../sim/const';
-import type { Fighter, World } from '../sim/state';
+import { COMBAT, ROUND, STORM } from '../sim/const';
+import type { Room } from '../sim/room';
+import type { Fighter } from '../sim/state';
+import { gunsLocked, outsideStorm, timeOf } from '../sim/storm';
 import { planesLeft } from '../sim/world';
 import type { PlaneView } from './camera';
-import { PLANE_COLOURS } from './fleet';
+import { cssColour, PLANE_COLOURS } from './fleet';
+import { Radar } from './radar';
 import type { Target } from './targeting';
 
 const ARROWS_WITHIN = 1100;
+const FEED_LINES = 4;
+const FEED_MS = 6000;
 const el = (id: string): HTMLElement => document.getElementById(id)!;
 
 /** Writes to the page only when a value changes. */
@@ -28,6 +33,18 @@ function bar(id: string): (value: number, state?: string) => void {
   };
 }
 
+const minutes = (seconds: number): string => {
+  const s = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+function stormText(time: number): string {
+  if (time < STORM.startAt) return `Storm in ${minutes(STORM.startAt - time)}`;
+  if (time < STORM.closedAt) return `Storm closes in ${minutes(STORM.closedAt - time)}`;
+  if (time < STORM.finalAt) return `Health drains in ${minutes(STORM.finalAt - time)}`;
+  return 'Everyone is losing health';
+}
+
 /** Plays a CSS animation again from the start. */
 function replay(node: HTMLElement, name: string): void {
   node.classList.remove(name);
@@ -39,6 +56,12 @@ export class Hud {
   private readonly speed = field('speed');
   private readonly height = field('height');
   private readonly left = field('left');
+  private readonly score = field('score');
+  private readonly multiplier = field('multiplier');
+  private readonly stormClock = field('storm-clock');
+  private readonly count = field('count');
+  private readonly radar = new Radar(el('radar') as HTMLCanvasElement);
+  private readonly feedBox = el('feed');
   private readonly warning = field('warning');
   private readonly extra = field('extra');
   private readonly debugText = field('debug');
@@ -60,10 +83,10 @@ export class Hud {
 
   constructor() {
     this.debugBox.hidden = !this.debugOn;
-    this.foes = PLANE_COLOURS.map((colour) => {
+    this.foes = PLANE_COLOURS.map((_, id) => {
       const node = document.createElement('div');
       node.className = 'foe';
-      node.style.setProperty('--foe', `#${colour.toString(16).padStart(6, '0')}`);
+      node.style.setProperty('--foe', cssColour(id));
       el('foes').append(node);
       return node;
     });
@@ -79,6 +102,21 @@ export class Hud {
     replay(this.toastBox, 'show');
   }
 
+  /** Adds a line to the list of eliminations. */
+  feed(text: string, mine: boolean): void {
+    const line = document.createElement('li');
+    line.textContent = text;
+    line.classList.toggle('mine', mine);
+    this.feedBox.append(line);
+    while (this.feedBox.children.length > FEED_LINES) this.feedBox.firstElementChild!.remove();
+    setTimeout(() => line.remove(), FEED_MS);
+  }
+
+  clearFeed(): void {
+    this.feedBox.replaceChildren();
+    this.toastBox.classList.remove('show');
+  }
+
   confirmHit(): void {
     replay(this.noseMark, 'hit');
   }
@@ -87,30 +125,48 @@ export class Hud {
     replay(this.hurtEdge, 'show');
   }
 
+  /** `me` is the plane on screen: the player's own, or the one being watched. */
   update(
-    world: World,
+    room: Readonly<Room>,
     me: Fighter,
-    view: PlaneView,
+    flying: boolean,
     views: (id: number) => PlaneView,
     camera: PerspectiveCamera,
     aim: Aim | null,
     target: Target | null,
+    multiplier: number,
   ): void {
+    const { world } = room;
+    const view = views(me.id);
+    const time = timeOf(world);
+    const counting = room.phase === 'countdown';
+    this.score(String(me.score));
+    this.multiplier(`Next elimination x${multiplier}${world.leader === me.id ? ', leading' : ''}`);
+    this.stormClock(counting ? `Round ${room.round}` : stormText(time));
+    this.count(counting ? String(Math.ceil(room.clock)) : time < 0.8 && flying ? 'Go!' : '');
+    this.radar.draw(world, me.id, view, views);
     this.speed(String(Math.round(view.speed * 3.6)));
     this.height(String(Math.round(view.y)));
     this.left(String(planesLeft(world)));
-    this.warning(me.alive && me.outOfBounds ? 'Turn back' : '');
-    this.extra(me.doubleDamage > 0 ? `Double damage ${Math.ceil(me.doubleDamage)}` : '');
+    this.warning(!me.alive || !flying ? '' : me.outOfBounds ? 'Turn back' : outsideStorm(world.storm, me.x, me.z) ? 'Get back inside the storm wall' : '');
+    this.extra(
+      !counting && gunsLocked(world)
+        ? `Guns ready in ${Math.ceil(ROUND.gunLockSeconds - time)}`
+        : me.doubleDamage > 0
+          ? `Double damage ${Math.ceil(me.doubleDamage)}`
+          : '',
+    );
     const health = me.health / COMBAT.health;
     this.health(health, health < 0.4 ? 'low' : '');
     this.boost(me.boost, me.boostSpent ? 'low' : me.boosting ? 'on' : '');
     this.heat(me.heat, me.overheated > 0 ? 'low' : me.heat > 0.7 ? 'hot' : '');
-    this.markAim(this.noseMark, view, me.alive ? view : null, camera);
+    this.markAim(this.noseMark, view, me.alive && flying ? view : null, camera);
     this.markAim(this.aimMark, view, me.alive ? aim : null, camera);
     this.markAim(this.leadMark, view, target?.lead ?? null, camera);
     this.leadMark.classList.toggle('locked', !!target?.locked);
     this.foes.forEach((node, id) => {
       const f = world.fighters[id];
+      node.classList.toggle('leader', id === world.leader);
       this.markFoe(node, id !== me.id && f?.alive && me.alive ? views(id) : null, view, camera);
     });
   }

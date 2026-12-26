@@ -58,6 +58,14 @@ export const coralIslands: MapData = {
     { kind: 'boost', x: 72, y: 60, z: 832 }, // between the sea stacks
     { kind: 'double', x: 1100, y: 70, z: 700 },
   ],
+  stormEnds: [
+    { x: -620, z: 780 },
+    { x: 1180, z: 260 },
+    { x: -300, z: -800 },
+    { x: 330, z: -900 },
+    { x: -1100, z: 220 },
+    { x: 80, z: 1050 },
+  ],
   clouds: { count: 34, minHeight: 330, maxHeight: 620 },
   trees: 620,
   look: {

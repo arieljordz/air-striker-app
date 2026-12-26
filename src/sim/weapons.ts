@@ -1,5 +1,5 @@
 import { angleOff, createLead, createMotion, leadShot, motionOf, type Aim } from './aim';
-import { COMBAT, DT } from './const';
+import { COMBAT, DT, SCORE, TICK_RATE } from './const';
 import { clamp01 } from './math';
 import type { Bullet, Fighter, World } from './state';
 import { hitsObstacle, isAboveLand, surfaceHeight } from './terrain';
@@ -154,6 +154,11 @@ export function timeOfHit(ax: number, ay: number, az: number, bx: number, by: nu
 
 /** Takes health but does not decide who is out. That happens once per tick, for everyone together. */
 function hurt(world: World, f: Fighter, amount: number, by: number): void {
+  // Already finished by another bullet this tick
+  if (f.health <= 0) return;
+  const oldest = world.tick - SCORE.assistSeconds * TICK_RATE;
+  f.recentDamage = f.recentDamage.filter((d) => d.tick >= oldest);
+  f.recentDamage.push({ by, amount: Math.min(f.health, amount), tick: world.tick });
   f.health = Math.max(0, f.health - amount);
   f.lastHitBy = by;
   f.lastHitTick = world.tick;
