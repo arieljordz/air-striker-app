@@ -32,13 +32,22 @@ That is roughly 2 to 3.5 hours of Claude working. It is an estimate, and it leav
 
 ## Phase 1: Flight
 
-- [ ] Project setup, folder structure, import-rule test, Git repository
-- [ ] Fixed 60-tick loop, seeded random generator, `const.ts`
-- [ ] Flight: steering, banking, levelling, boost, edge and ceiling rules, ground pull-up
-- [ ] Map format, with Coral Islands as the first map
-- [ ] Plane model, sea, islands, sky and chase camera
-- [ ] Mouse, keyboard and touch controls, rotate screen
-- [ ] Debug overlay
+**Status (27 December 2026):** built and waiting for your approval. A real phone has not been tested yet.
+
+| Measured | Result | Target |
+|---|---|---|
+| Frame rate, GTX 1050 Ti desktop | About 68 fps in the preview, 3 ms to draw a 1080p frame | 60 fps on an ordinary laptop |
+| Download, compressed | About 150 KB | Under 1 MB |
+| One simulation tick, one plane | About 0.004 ms on the same computer | Leaves room for 8 planes |
+| Mid-range Android phone | Not measured | 30 fps |
+
+- [x] Project setup, folder structure, import-rule test, Git repository
+- [x] Fixed 60-tick loop, seeded random generator, `const.ts`
+- [x] Flight: steering, banking, levelling, boost, edge and ceiling rules, ground pull-up
+- [x] Map format, with Coral Islands as the first map
+- [x] Plane model, sea, islands, sky and chase camera
+- [x] Mouse, keyboard and touch controls, rotate screen
+- [x] Debug overlay
 
 Mountain hits simply reset the plane until Phase 2.
 

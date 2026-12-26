@@ -1,6 +1,8 @@
 # Air Striker: planning docs
 
-**Status:** planning only. No game code exists. Phase 1 starts when the owner approves it.
+**Status:** Phase 1 (flight) is built and waiting for approval. Phase 2 has not started.
+
+**To run it:** `npm install`, then `npm run dev`. Use `npm run dev:phone` to open it from a phone on the same Wi-Fi. `npm run check` runs every check. Press the backquote key, or add `?debug` to the address, to see the frame rate.
 
 The game spec is [air striker game idea.md](../air%20striker%20game%20idea.md). These docs add to it and do not repeat it.
 

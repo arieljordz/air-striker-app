@@ -34,6 +34,17 @@ Development-only type packages (`@types/node`, `@types/three`, `@types/ws`, `@ty
 | 7 | Do bullets gain the plane's speed? | Yes, so boosting never catches your own bullets |
 | 8 | What do clouds hide? | Planes in thick cloud leave the radar and enemy arrows. Aim assist and bots cannot lock on to them |
 
+**Added while building Phase 1**
+
+| # | Point | Choice |
+|---|---|---|
+| 32 | Map size | Coral Islands is 1,800 m in radius with a 700 m ceiling, about 38 s to cross at normal speed |
+| 33 | Can planes loop? | No. Climbing and diving stop at 65°, which keeps the view readable |
+| 34 | Which way is up? | W, Up and pushing the thumb up all climb. An invert setting comes in Phase 7 |
+| 35 | Boost runs out while held | It stops until the button is released, so it does not flicker |
+| 36 | Rock colour | Land turns grey exactly where it becomes deadly, so players can see the danger |
+| 37 | Pickups and storm points in map files | Added in the phases that use them |
+
 ## Rounds and storm
 
 | # | Gap | Default |

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#1f8fe0" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2l3 10 12 5v3l-12-2-1 7 4 3v2l-6-2-6 2v-2l4-3-1-7-12 2v-3l12-5z' fill='%23ff5a4d'/></svg>" />
+    <title></title>
+  </head>
+  <body data-screen="title">
+    <div id="stage"></div>
+
+    <div id="hud">
+      <div id="nose"></div>
+      <div id="aim"></div>
+      <p id="warning" role="alert"></p>
+      <div id="gauges">
+        <p><b id="speed">0</b> km/h</p>
+        <p><b id="height">0</b> m</p>
+      </div>
+      <div id="boost"><span>Boost</span><div id="boost-track"><div id="boost-fill"></div></div></div>
+      <button id="pause" type="button" aria-label="Pause">II</button>
+      <div id="stick"><div id="knob"></div></div>
+      <button id="boost-button" type="button">Boost</button>
+    </div>
+
+    <main id="menu">
+      <h1 id="name"></h1>
+      <button id="play" type="button">Fly</button>
+      <ul class="desktop-help">
+        <li><kbd>Mouse</kbd> or <kbd>W A S D</kbd> steer</li>
+        <li><kbd>Shift</kbd> <kbd>E</kbd> or right click boost</li>
+        <li><kbd>Esc</kbd> pause</li>
+      </ul>
+      <ul class="touch-help">
+        <li>Left thumb steers. Push up to climb.</li>
+        <li>Hold Boost with your right thumb.</li>
+      </ul>
+    </main>
+
+    <div id="rotate"><p>Rotate your phone to fly</p></div>
+    <pre id="debug" hidden></pre>
+    <script type="module" src="/src/client/main.ts"></script>
+  </body>
+</html>
