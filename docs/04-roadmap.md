@@ -1,0 +1,149 @@
+# 4. Roadmap
+
+The eight phases and their order come from the spec. Each one ends with something you can play, and **work stops until you approve it**.
+
+## Overview
+
+| Phase | Result | Claude's build time (rough) | You test |
+|---|---|---|---|
+| 1. Flight | One plane over Coral Islands | 10-20 min | Computer and phone |
+| 2. Combat | One-life fight against 7 bots | 15-25 min | Is it fun? |
+| 3. Full round | Complete offline game | 15-30 min | Several full rounds |
+| 4. Online | Friends play by room code | 20-35 min | Two devices |
+| 5. Matchmaking | Find match and reconnection | 15-25 min | Drop and return |
+| 6. Places and teams | Four maps, 4 against 4 | 20-35 min | Every map |
+| 7. Polish | Leaderboard, settings, performance | 15-30 min | Real phones |
+| 8. Launch | Live on Render | 5-15 min | You deploy by the guide |
+
+That is roughly 2 to 3.5 hours of Claude working. It is an estimate, and it leaves out your playtesting, tuning rounds, and your Render setup. Those will decide the real calendar time, especially in phases 1, 2 and 4.
+
+**Milestones:** after Phase 3 there is a complete offline game. After Phase 5 it is a real online game. After Phase 8 it is public.
+
+## Every phase
+
+- [ ] Type check, tests and production build pass
+- [ ] Tried in a real browser with no console errors
+- [ ] Frame rate and download size recorded
+- [ ] Balance numbers are only in `sim/const.ts`
+- [ ] Changes from the plan are written in [Decisions](02-decisions.md)
+- [ ] Shown to you, then stop
+
+---
+
+## Phase 1: Flight
+
+- [ ] Project setup, folder structure, import-rule test, Git repository
+- [ ] Fixed 60-tick loop, seeded random generator, `const.ts`
+- [ ] Flight: steering, banking, levelling, boost, edge and ceiling rules, ground pull-up
+- [ ] Map format, with Coral Islands as the first map
+- [ ] Plane model, sea, islands, sky and chase camera
+- [ ] Mouse, keyboard and touch controls, rotate screen
+- [ ] Debug overlay
+
+Mountain hits simply reset the plane until Phase 2.
+
+**Tests:** speed and turn limits, boost drain and refill, edge and ceiling behaviour, never sinking through the ground, same seed gives same result.
+
+**Done when:** flying feels good on a computer and on a phone, and the phone holds 30 fps.
+
+## Phase 2: Combat
+
+- [ ] Guns, overheating, moving bullets and aim assist
+- [ ] Damage, crashes and pickups
+- [ ] Bots: roam, hunt, break away, avoid terrain, three skill levels
+- [ ] Tracers, sparks, smoke, falls and explosions, all pooled
+- [ ] Basic health display and quick restart
+
+**Tests:** bullets never skip through planes, heat, pickups, at most 3 bots hunting one player, bots get no unfair advantage, bots rarely crash over many simulated fights.
+
+**Done when:** a fight against 7 bots is fun with no menus or score.
+
+## Phase 3: Full round
+
+- [ ] Round flow: countdown, gun lock, round, results, next round
+- [ ] Storm, final health loss and warnings
+- [ ] Scoring, multiplier, assists, crash credit, places, crown
+- [ ] Spectating and fast-forward
+- [ ] Full HUD, radar, scoreboard, title screen and practice menu
+- [ ] All sounds, and personal best saved on the device
+- [ ] Room connection interface, ready for Phase 4
+
+**Tests:** all scoring rules, same-tick ties, storm damage, and 1,000 simulated rounds that all end with a winner or a shared win.
+
+**Done when:** a full practice round works offline and always ends correctly.
+
+## Phase 4: Online
+
+- [ ] Delay, jitter and packet-loss simulator, built first
+- [ ] Server, message checks, limits and protocol version
+- [ ] Rooms with 4-letter codes, links and host settings
+- [ ] Prediction, correction, interpolation and lag compensation
+- [ ] Compact binary snapshots, with traffic measured
+- [ ] Node 24, `/healthz`, waking message and room limit
+- [ ] First manual deploy to Render, done by you with [the guide](05-render-deployment.md)
+- [ ] CPU use measured on Render, to set the room limit and confirm the tick rate
+
+**Tests:** bad messages are rejected, prediction matches the server, compensation never exceeds 200 ms, and two automated clients finish a round.
+
+**Done when:** two devices play together smoothly with 150 ms of simulated delay, and one full match runs on Render.
+
+Deploying this early matters. The free tier's limits could change the design, and it is cheaper to learn that before Phase 5.
+
+## Phase 5: Matchmaking
+
+- [ ] Queue by mode and place, start at 8 players or after 15 s
+- [ ] Bots fill seats, newcomers replace bots between rounds
+- [ ] Waiting players watch the current round
+- [ ] Stand-in bot, session key and return within 30 s
+- [ ] Clean pause when a phone locks or switches app
+- [ ] Load test at the room limit, kept short to save monthly traffic
+
+**Tests:** grouping, timeouts, returning alive, returning after being shot down, expired and invalid session keys.
+
+**Done when:** a dropped player returns to the same plane and score if it is still flying.
+
+## Phase 6: Places and teams
+
+- [ ] Red Canyon, Frost Peaks and Neon Harbor
+- [ ] Place cards and selection in all three ways to play
+- [ ] Cloud hiding rules
+- [ ] Team mode: markings, no friendly fire, shared win, limited spectating
+- [ ] Bots tuned for tight spaces
+
+Red Canyon is the hardest map for bots, so build it first.
+
+**Tests:** map checks, team wins, no friendly damage, simulated rounds on every map in both modes.
+
+**Done when:** all places work in every way to play.
+
+## Phase 7: Polish
+
+- [ ] Leaderboard on Neon, and its screens
+- [ ] All settings, left-handed layout, reduced motion, keyboard menus, contrast
+- [ ] Automatic quality, home screen install, notches and safe areas
+- [ ] Performance work based on measurements
+
+**Tests:** only eligible matches save scores, client scores are refused, today and all-time lists are correct.
+
+**Done when:** 60 fps on an ordinary laptop, 30 fps on a mid-range Android phone, and under 1 MB for the first playable screen.
+
+## Phase 8: Launch
+
+- [ ] Final Render settings and deployment guide
+- [ ] Leaderboard backup and restore test
+- [ ] Clear message to players when the server restarts
+- [ ] Check of traffic use against the 5 GB limit
+- [ ] README for developers
+- [ ] Final name check
+
+**Needed from you:** the manual deploy on Render, and the decision to share the game publicly.
+
+**Done when:** a new developer can run it and deploy it to Render from the README and guide alone.
+
+---
+
+## Before Phase 1
+
+1. Review the first four [Decisions](02-decisions.md), or accept the defaults.
+2. Have a phone on the same Wi-Fi as this computer.
+3. Say "start Phase 1".

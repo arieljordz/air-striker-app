@@ -1,0 +1,68 @@
+# 2. Decisions
+
+The spec leaves these points open. Each has a proposed default, used unless you change it.
+
+## Please look at these
+
+| # | Question | Proposed default | Why |
+|---|---|---|---|
+| 1 | Do private rooms count for the online leaderboard? | **No, only Find match.** This changes the spec | Two friends could farm easy bots or let each other win |
+| 2 | Where are online scores kept? Render's free tier deletes local files | **Neon's free Postgres, using the `pg` package.** This replaces SQLite in the spec | Scores survive restarts. `pg` is a new dependency, so it needs your approval |
+| 3 | Is Shift the only boost key? | **Shift, plus right click and E** | Avoids the Windows Sticky Keys popup |
+| 4 | What happens when two planes touch? | **They pass through each other** | Stops ramming, and avoids unfair crashes caused by delay |
+
+**Decided by you:** Render's free tier, deployed by hand, without Docker. This replaces Docker in the spec's Phase 8.
+
+**These follow from the free tier:**
+
+| # | Change | Why |
+|---|---|---|
+| 27 | Binary snapshots from Phase 4, instead of starting with JSON. Other messages stay JSON | JSON would use the monthly traffic about six times faster |
+| 28 | First screen target under 1 MB, instead of 3 MB | Page downloads share the same 5 GB |
+| 29 | The page is a separate static site | It should open while the game server sleeps |
+| 30 | A limit on rooms, with a "servers are full" message that offers practice | 0.1 CPU can run only a few matches |
+| 31 | If 60 ticks is too heavy for the server, lower the tick rate everywhere | Client and server must keep the same rules |
+
+Development-only type packages (`@types/node`, `@types/three`, `@types/ws`, `@types/pg`) are also needed. They add nothing to the game download.
+
+## Flight and maps
+
+| # | Gap | Default |
+|---|---|---|
+| 5 | The ground pulls planes up but mountains destroy them. Where is the line? | Water and gentle slopes push up. Steep slopes (above about 35°) and all obstacles destroy |
+| 6 | How does mouse steering work? | The mouse moves an on-screen aim point, and the plane turns towards it. The pointer is locked during play |
+| 7 | Do bullets gain the plane's speed? | Yes, so boosting never catches your own bullets |
+| 8 | What do clouds hide? | Planes in thick cloud leave the radar and enemy arrows. Aim assist and bots cannot lock on to them |
+
+## Rounds and storm
+
+| # | Gap | Default |
+|---|---|---|
+| 9 | A random storm centre could land inside a mountain | Each map lists safe end points, and the seed picks one |
+| 10 | How fast is the final health loss? | Starts at 1/s at 4:30 and rises by 0.2/s each second. A full-health plane falls after about 27 s, at 4:57 |
+| 11 | Is the final health loss "the storm" for crash credit? | Yes |
+| 12 | Does double damage count towards the 30 needed for an assist? | Yes, actual health removed counts |
+| 13 | Two players damaged a plane before it crashed. Who gets it? | The most recent one. The other can earn an assist |
+| 14 | Finishing-place points when planes fall in the same tick | Order by the spec's tie rules. A full tie shares the higher place |
+
+## Matches and players
+
+| # | Gap | Default |
+|---|---|---|
+| 15 | Someone quits while still flying | A bot takes over for the rest of the round. Their score stops there |
+| 16 | A dropped player does not return within 30 s | The bot keeps flying. Their seat is released |
+| 17 | Do points earned by the stand-in bot count? | No. The player keeps the score they left with |
+| 18 | Players in one group ticked different places | Group only players who share a place. "Any" matches everything |
+| 19 | What happens after a matchmade round? | The room stays together. Newcomers replace bots before the next round |
+| 20 | How are teams chosen? | Matchmaking balances humans. In private rooms players choose |
+| 21 | Bot skill in Find match | Normal |
+| 22 | The private room host leaves | The longest-present player becomes host |
+
+## Leaderboard
+
+| # | Gap | Default |
+|---|---|---|
+| 23 | When does "today" start? | Midnight UTC |
+| 24 | Names are not unique without accounts | Several entries can share a name. Store only name, score, map, mode and time |
+| 25 | Offensive names | A small server-side word filter, replaced with "Pilot" and a number |
+| 26 | Is "2 human players" counted at the start or end? | At round start |
