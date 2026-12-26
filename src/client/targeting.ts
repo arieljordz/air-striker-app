@@ -1,0 +1,36 @@
+import { angleOff, createLead, createMotion, leadShot, motionOf, type Lead } from '../sim/aim';
+import { COMBAT } from '../sim/const';
+import type { Fighter, World } from '../sim/state';
+
+export interface Target {
+  lead: Lead;
+  /** Angle between the nose and the lead point. */
+  off: number;
+  /** Close enough to the nose for aim assist to bend shots onto it. */
+  locked: boolean;
+}
+
+const SHOW_WITHIN = 0.55;
+const me = createMotion();
+const them = createMotion();
+const lead = createLead();
+const found: Target = { lead: createLead(), off: 0, locked: false };
+
+/** The enemy in range that is closest to the nose, and where to point to hit it. */
+export function findTarget(world: World, f: Fighter): Target | null {
+  if (!f.alive) return null;
+  motionOf(f, me);
+  found.off = SHOW_WITHIN;
+  let any = false;
+  for (const other of world.fighters) {
+    if (other.id === f.id || !other.alive) continue;
+    leadShot(me, motionOf(other, them), lead);
+    const off = angleOff(f, lead);
+    if (lead.time > COMBAT.bulletLife || off >= found.off) continue;
+    found.off = off;
+    Object.assign(found.lead, lead);
+    any = true;
+  }
+  found.locked = any && found.off < (f.touch ? COMBAT.aimAssistTouch : COMBAT.aimAssist);
+  return any ? found : null;
+}

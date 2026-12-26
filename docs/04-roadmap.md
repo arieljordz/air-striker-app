@@ -32,7 +32,7 @@ That is roughly 2 to 3.5 hours of Claude working. It is an estimate, and it leav
 
 ## Phase 1: Flight
 
-**Status (27 December 2026):** built and waiting for your approval. A real phone has not been tested yet.
+**Status (27 December 2026):** approved. A real phone has not been tested yet.
 
 | Measured | Result | Target |
 |---|---|---|
@@ -57,11 +57,30 @@ Mountain hits simply reset the plane until Phase 2.
 
 ## Phase 2: Combat
 
-- [ ] Guns, overheating, moving bullets and aim assist
-- [ ] Damage, crashes and pickups
-- [ ] Bots: roam, hunt, break away, avoid terrain, three skill levels
-- [ ] Tracers, sparks, smoke, falls and explosions, all pooled
-- [ ] Basic health display and quick restart
+**Status (27 December 2026):** built and waiting for your approval. A real phone has not been tested yet.
+
+| Measured | Result |
+|---|---|
+| Download, compressed | About 158 KB |
+| Drawing a 1080p frame, GTX 1050 Ti | About 4 ms |
+| One simulation tick with 8 planes, same computer | About 0.04 ms |
+| Bot crashes in 36 bot-only fights | 0, against 223 planes shot down |
+
+A simple scripted player stood in for a human, 16 fights at each skill. It aims better than most people and never dodges, so treat these as a rough guide:
+
+| Bot skill | Fights won | Planes shot down per fight | Average time alive |
+|---|---|---|---|
+| Easy | 14 of 16 | 4.9 | 58 s |
+| Normal | 13 of 16 | 3.8 | 53 s |
+| Hard | 7 of 16 | 2.4 | 29 s |
+
+Easy bots left alone often do not finish a fight within 5 minutes. The storm in Phase 3 will end those rounds.
+
+- [x] Guns, overheating, moving bullets and aim assist
+- [x] Damage, crashes and pickups
+- [x] Bots: roam, hunt, break away, avoid terrain, three skill levels
+- [x] Tracers, sparks, smoke, falls and explosions, all pooled
+- [x] Basic health display and quick restart
 
 **Tests:** bullets never skip through planes, heat, pickups, at most 3 bots hunting one player, bots get no unfair advantage, bots rarely crash over many simulated fights.
 

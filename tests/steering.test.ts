@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { moveAim, steerTowards, stickValue } from '../src/client/steering';
+import { moveAim, stickValue } from '../src/client/steering';
+import { steerTowards } from '../src/sim/aim';
 import { TICK_RATE } from '../src/sim/const';
 import { createPlane, idleInput, stepPlane } from '../src/sim/flight';
 import { coralIslands as map } from '../src/sim/maps/coral-islands';

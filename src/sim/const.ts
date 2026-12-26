@@ -53,3 +53,57 @@ export const BOUNDS = {
 } as const;
 
 export const PLANE_RADIUS = 2.5;
+
+export const COMBAT = {
+  health: 100,
+  shotsPerSecond: 11,
+  damage: 10,
+  bulletSpeed: 430,
+  bulletLife: 1.5,
+  /** Room for every plane firing without a pause. */
+  maxBullets: 160,
+  /** Bullets passing this close to a plane's centre hit it. */
+  hitRadius: 5,
+  gunSpacing: 2.2,
+  gunForward: 3,
+  overheatSeconds: 3,
+  overheatLock: 1.5,
+  /** Time for a hot gun to cool fully while not firing. */
+  coolSeconds: 1.6,
+  aimAssist: 4 * DEG,
+  aimAssistTouch: 6 * DEG,
+  /** A crash this soon after being hit counts for the shooter. */
+  crashCreditSeconds: 6,
+} as const;
+
+export const PICKUPS = {
+  reach: 16,
+  returnSeconds: 30,
+  repair: 40,
+  doubleDamageSeconds: 8,
+} as const;
+
+/** Skill changes only reactions, aim and turning. Bots never get extra health, speed or damage. */
+export const BOT_SKILL = {
+  easy: { reaction: 0.75, aimError: 0.085, turn: 0.62, fireRange: 380 },
+  normal: { reaction: 0.45, aimError: 0.05, turn: 0.8, fireRange: 460 },
+  hard: { reaction: 0.22, aimError: 0.022, turn: 1, fireRange: 540 },
+} as const;
+
+export const BOT = {
+  maxHunters: 3,
+  sight: 1000,
+  tooClose: 75,
+  badlyHurt: 35,
+  seekRepairBelow: 60,
+  huntSeconds: [8, 14],
+  breakSeconds: [1.8, 3.2],
+  /** Chance per decision to break away while being hit. */
+  dodgeChance: 0.35,
+  fireCone: 0.055,
+  boostBeyond: 480,
+  lookahead: [0.4, 0.9, 1.5, 2.1],
+  groundMargin: 20,
+  obstacleMargin: 13,
+  edgeMargin: 160,
+} as const;

@@ -22,6 +22,15 @@ export interface SpawnPoint {
   yaw: number;
 }
 
+export type PickupKind = 'repair' | 'boost' | 'double';
+
+export interface PickupSpot {
+  kind: PickupKind;
+  x: number;
+  y: number;
+  z: number;
+}
+
 export interface MapLook {
   skyTop: number;
   skyHorizon: number;
@@ -57,6 +66,7 @@ export interface MapData {
   land: LandFeature[];
   obstacles: Obstacle[];
   spawns: SpawnPoint[];
+  pickups: PickupSpot[];
   clouds: { count: number; minHeight: number; maxHeight: number };
   trees: number;
   look: MapLook;

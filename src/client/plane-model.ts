@@ -22,6 +22,12 @@ export interface PlaneModel {
   spin(radians: number): void;
 }
 
+const paint = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const bladeShape = new BoxGeometry(3.3, 0.24, 0.07);
+const bladePaint = new MeshLambertMaterial({ color: DARK });
+const blurShape = new CircleGeometry(1.7, 20);
+const blurPaint = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, side: DoubleSide, depthWrite: false });
+
 /** A small propeller plane facing -Z, about 9 m long and 11 m wide. */
 export function createPlaneModel(colour: number): PlaneModel {
   const nose = -Math.PI / 2; // turns an upright cylinder so its top faces forward
@@ -45,17 +51,11 @@ export function createPlaneModel(colour: number): PlaneModel {
 
   const root = new Group();
   root.rotation.order = 'YXZ';
-  root.add(new Mesh(body, new MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+  root.add(new Mesh(body, paint));
 
   const propeller = new Group();
   propeller.position.z = -4.25;
-  propeller.add(
-    new Mesh(new BoxGeometry(3.3, 0.24, 0.07), new MeshLambertMaterial({ color: DARK })),
-    new Mesh(
-      new CircleGeometry(1.7, 20),
-      new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, side: DoubleSide, depthWrite: false }),
-    ),
-  );
+  propeller.add(new Mesh(bladeShape, bladePaint), new Mesh(blurShape, blurPaint));
   root.add(propeller);
 
   const shadow = new Mesh(

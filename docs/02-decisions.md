@@ -45,6 +45,18 @@ Development-only type packages (`@types/node`, `@types/three`, `@types/ws`, `@ty
 | 36 | Rock colour | Land turns grey exactly where it becomes deadly, so players can see the danger |
 | 37 | Pickups and storm points in map files | Added in the phases that use them |
 
+**Added while building Phase 2**
+
+| # | Point | Choice |
+|---|---|---|
+| 38 | How do players know where to shoot? | A diamond shows where to aim to hit a moving enemy. It turns red when aim assist will bend shots onto it |
+| 39 | Finding enemies before the radar exists | Coloured pointers above enemies, and edge arrows for those within 1,100 m. Reviewed when the radar arrives in Phase 3 |
+| 40 | How big a target is a plane? | Bullets within 5 m of its centre hit, which is a little generous |
+| 41 | Do pickups get used up when not needed? | Repair and boost stay for others if the plane is already full |
+| 42 | Can bots see perfectly? | No. They act on where an enemy was at their last decision, and get no aim assist |
+| 43 | Choosing bot skill before menus exist | From the page address, until the practice menu in Phase 3 |
+| 44 | Auto-fire on touch | On, and it pauses before the gun overheats. The setting to turn it off comes in Phase 7 |
+
 ## Rounds and storm
 
 | # | Gap | Default |

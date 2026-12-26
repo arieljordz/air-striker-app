@@ -1,4 +1,4 @@
-import { PerspectiveCamera } from 'three';
+import { PerspectiveCamera, Vector3 } from 'three';
 import type { Plane } from '../sim/flight';
 import type { MapData } from '../sim/maps/types';
 import { damp, lerp, wrapAngle } from '../sim/math';
@@ -22,6 +22,8 @@ export class ChaseCamera {
   private pitch = 0;
   private roll = 0;
   private boost = 0;
+  private readonly gaze = new Vector3();
+  private readonly point = new Vector3();
 
   constructor(private readonly map: MapData) {}
 
@@ -30,6 +32,14 @@ export class ChaseCamera {
     this.pitch = p.pitch;
     this.roll = 0;
     this.boost = 0;
+    this.orbit = 0;
+  }
+
+  /** Stays where it is and follows a falling plane with its gaze. */
+  watch(p: PlaneView, dt: number): void {
+    this.gaze.lerp(this.point.set(p.x, p.y, p.z), damp(4, dt));
+    this.camera.lookAt(this.gaze);
+    this.camera.updateMatrixWorld();
   }
 
   update(p: PlaneView, boosting: boolean, dt: number): void {
@@ -52,7 +62,8 @@ export class ChaseCamera {
 
     const ahead = this.orbit ? 0 : 60;
     cam.up.set(0, 1, 0);
-    cam.lookAt(p.x + fx * ahead, p.y + fy * ahead + 2, p.z + fz * ahead);
+    this.gaze.set(p.x + fx * ahead, p.y + fy * ahead + 2, p.z + fz * ahead);
+    cam.lookAt(this.gaze);
     if (!this.orbit) cam.rotateZ(-this.roll);
 
     const fov = lerp(FOV, BOOST_FOV, this.boost);

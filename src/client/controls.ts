@@ -1,6 +1,7 @@
+import { steerTowards, type Aim } from '../sim/aim';
 import { idleInput, type Plane, type PlaneInput } from '../sim/flight';
 import { clamp, damp } from '../sim/math';
-import { holdAim, moveAim, steerTowards, stickValue, type Aim } from './steering';
+import { holdAim, moveAim, stickValue } from './steering';
 
 type Mode = 'mouse' | 'keys' | 'touch';
 
@@ -31,7 +32,9 @@ export class Controls {
   private stickPointer: number | null = null;
   private stickStart = { x: 0, y: 0 };
   private mouseBoost = false;
+  private mouseFire = false;
   private touchBoost = false;
+  private touchFire = false;
   /** Used when the browser will not lock the pointer: distance from the screen centre. */
   private cursor = { x: 0, y: 0 };
   private wasLocked = false;
@@ -54,10 +57,12 @@ export class Controls {
     surface.addEventListener('mousedown', (e) => {
       if (!this.active) return;
       if (e.button === 2) this.mouseBoost = true;
+      if (e.button === 0 && this.mode !== 'touch') this.mouseFire = true;
       if (this.mode !== 'touch' && !this.locked) this.lockPointer();
     });
     addEventListener('mouseup', (e) => {
       if (e.button === 2) this.mouseBoost = false;
+      if (e.button === 0) this.mouseFire = false;
     });
     addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('pointerlockchange', () => {
@@ -130,6 +135,7 @@ export class Controls {
       input.steerY += (clamp(y, -1, 1) - input.steerY) * follow;
       this.centreAim();
     }
+    input.fire = this.mouseFire || this.touchFire || this.keys.has('Space');
     input.boost = this.mouseBoost || this.touchBoost || BOOST_KEYS.some((k) => this.keys.has(k));
     return input;
   }
@@ -148,20 +154,20 @@ export class Controls {
 
   private release(): void {
     this.keys.clear();
-    this.mouseBoost = false;
-    this.touchBoost = false;
+    this.mouseBoost = this.mouseFire = false;
+    this.touchBoost = this.touchFire = false;
     this.stick.x = this.stick.y = 0;
     this.stickPointer = null;
     this.cursor = { x: 0, y: 0 };
     Object.assign(this.input, idleInput());
     document.getElementById('stick')?.classList.remove('held');
     document.getElementById('boost-button')?.classList.remove('held');
+    document.getElementById('fire-button')?.classList.remove('held');
   }
 
   private bindTouch(): void {
     const stickEl = document.getElementById('stick')!;
     const knob = document.getElementById('knob')!;
-    const button = document.getElementById('boost-button')!;
 
     this.surface.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch') return;
@@ -192,14 +198,21 @@ export class Controls {
     this.surface.addEventListener('pointerup', endStick);
     this.surface.addEventListener('pointercancel', endStick);
 
-    const boost = (on: boolean) => (e: PointerEvent) => {
+    this.bindButton('boost-button', (on) => (this.touchBoost = on));
+    this.bindButton('fire-button', (on) => (this.touchFire = on));
+  }
+
+  private bindButton(id: string, set: (on: boolean) => void): void {
+    const button = document.getElementById(id)!;
+    const change = (down: boolean) => (e: PointerEvent) => {
       e.preventDefault();
-      if (on) button.setPointerCapture(e.pointerId);
-      this.touchBoost = on && this.active;
-      button.classList.toggle('held', this.touchBoost);
+      if (down) button.setPointerCapture(e.pointerId);
+      const on = down && this.active;
+      set(on);
+      button.classList.toggle('held', on);
     };
-    button.addEventListener('pointerdown', boost(true));
-    button.addEventListener('pointerup', boost(false));
-    button.addEventListener('pointercancel', boost(false));
+    button.addEventListener('pointerdown', change(true));
+    button.addEventListener('pointerup', change(false));
+    button.addEventListener('pointercancel', change(false));
   }
 }

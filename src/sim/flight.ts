@@ -1,7 +1,7 @@
 import { BOOST, BOUNDS, DT, FLIGHT, GROUND, PLANE_RADIUS } from './const';
 import type { MapData, SpawnPoint } from './maps/types';
 import { clamp, clamp01, damp, lerp, wrapAngle } from './math';
-import { surfaceHeight, surfaceSlope, touchesObstacle } from './terrain';
+import { hitsObstacle, isAboveLand, surfaceHeight, surfaceSlope } from './terrain';
 
 /** What a player or a bot asks for. Steering is -1 to 1: right and climb are positive. */
 export interface PlaneInput {
@@ -89,9 +89,7 @@ export function stepPlane(p: Plane, input: PlaneInput, map: MapData): void {
   p.y += Math.sin(p.pitch) * p.speed * DT;
 
   meetGround(p, map);
-  for (const o of map.obstacles) {
-    if (touchesObstacle(o, p.x, p.y, p.z, PLANE_RADIUS)) p.alive = false;
-  }
+  if (hitsObstacle(map, p.x, p.y, p.z, PLANE_RADIUS)) p.alive = false;
 }
 
 function updateBoost(p: Plane, wanted: boolean): void {
@@ -135,7 +133,9 @@ function pullUpUrgency(p: Plane, map: MapData): number {
   for (const t of GROUND.pullUpLookahead) {
     const x = p.x + Math.sin(p.yaw) * forward * t;
     const z = p.z - Math.cos(p.yaw) * forward * t;
-    const clearance = p.y + climb * t - surfaceHeight(map, x, z);
+    const y = p.y + climb * t;
+    if (isAboveLand(map, x, y - GROUND.pullUpClearance, z)) continue;
+    const clearance = y - surfaceHeight(map, x, z);
     if (clearance >= GROUND.pullUpClearance) continue;
     if (surfaceSlope(map, x, z) > GROUND.steepSlope) break;
     const nearness = lerp(1, 0.6, t / longest);
@@ -145,6 +145,7 @@ function pullUpUrgency(p: Plane, map: MapData): number {
 }
 
 function meetGround(p: Plane, map: MapData): void {
+  if (isAboveLand(map, p.x, p.y - GROUND.minClearance, p.z)) return;
   const ground = surfaceHeight(map, p.x, p.z);
   const clearance = p.y - ground;
   if (clearance >= GROUND.minClearance) return;

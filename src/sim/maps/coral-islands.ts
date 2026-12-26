@@ -47,6 +47,17 @@ export const coralIslands: MapData = {
     { kind: 'cylinder', x: 1010, y: 18, z: 330, radius: 17, height: 92 },
   ],
   spawns: ringSpawns(8, 1450, 260),
+  pickups: [
+    { kind: 'boost', x: 423, y: 48, z: -857 }, // under the arch
+    { kind: 'double', x: -35, y: 95, z: 25 }, // between the main peaks
+    { kind: 'repair', x: -620, y: 60, z: 780 },
+    { kind: 'repair', x: 1010, y: 130, z: -150 },
+    { kind: 'repair', x: -330, y: 150, z: -800 },
+    { kind: 'repair', x: 330, y: 90, z: 520 },
+    { kind: 'boost', x: -1000, y: 110, z: 160 },
+    { kind: 'boost', x: 72, y: 60, z: 832 }, // between the sea stacks
+    { kind: 'double', x: 1100, y: 70, z: 700 },
+  ],
   clouds: { count: 34, minHeight: 330, maxHeight: 620 },
   trees: 620,
   look: {
