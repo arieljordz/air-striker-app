@@ -23,6 +23,8 @@ export class Matchmaker {
     private readonly seats: number,
     /** The longest anyone waits before bots fill the rest, in milliseconds. */
     private readonly patience: number,
+    /** 0 up to 1. Picks between places and modes that suit a group equally well. */
+    private readonly random: () => number = Math.random,
   ) {}
 
   get size(): number {
@@ -46,7 +48,8 @@ export class Matchmaker {
   next(now: number): Group | null {
     let found: Group | null = null;
     for (const w of this.waiting) {
-      const best = this.bestFor(w);
+      const choices = this.bestFor(w);
+      const best = choices[Math.floor(this.random() * choices.length)]!;
       if (best.ids.length < this.seats && now - w.since < this.patience) continue;
       found = best;
       break;
@@ -65,19 +68,21 @@ export class Matchmaker {
   statusOf(id: number, now: number): { players: number; wait: number } | null {
     const me = this.waiting.find((w) => w.id === id);
     if (!me) return null;
-    const { ids } = this.bestFor(me);
+    const { ids } = this.bestFor(me)[0]!;
     const since = Math.min(...this.waiting.filter((w) => ids.includes(w.id)).map((w) => w.since));
     return { players: ids.length, wait: Math.max(0, since + this.patience - now) };
   }
 
-  /** The mode and place that bring this player together with the most others. */
-  private bestFor(me: Waiting): Group {
-    let best: Group = { ids: [], mode: '', map: '' };
+  /** The modes and places that bring this player together with the most others. Often there are several. */
+  private bestFor(me: Waiting): Group[] {
+    let best: Group[] = [];
     for (const mode of me.modes) {
       for (const map of me.maps) {
         const others = this.waiting.filter((w) => w !== me && w.modes.includes(mode) && w.maps.includes(map));
         const ids = [me.id, ...others.slice(0, this.seats - 1).map((w) => w.id)];
-        if (ids.length > best.ids.length) best = { ids, mode, map };
+        const most = best[0]?.ids.length ?? 0;
+        if (ids.length > most) best = [];
+        if (ids.length >= most) best.push({ ids, mode, map });
       }
     }
     return best;

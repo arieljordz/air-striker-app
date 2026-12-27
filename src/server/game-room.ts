@@ -8,16 +8,13 @@ import {
   type ServerMessage,
 } from '../shared/protocol';
 import { createBrain } from '../sim/bots';
-import { DT, LAG } from '../sim/const';
-import { coralIslands } from '../sim/maps/coral-islands';
-import type { MapData } from '../sim/maps/types';
+import { DT, LAG, TEAM_SIZE } from '../sim/const';
+import { PLACES } from '../sim/maps';
 import { createRoom, fastForward, startNextRound, stepRoom, type Room } from '../sim/room';
 import { addOwn, writeShared, type TimedEvent } from '../sim/snapshot';
 import type { Fighter } from '../sim/state';
 import type { Entrant } from '../sim/world';
 import { InputQueue } from './input-queue';
-
-const MAPS: Record<RoomSettings['map'], MapData> = { 'coral-islands': coralIslands };
 
 /** Ticks to let players see the last human fall before the rest is played quickly. */
 const SKIP_AFTER = 180;
@@ -39,6 +36,8 @@ export interface Member {
 interface Seated extends Member {
   /** This round's plane, or null while waiting for the next round. */
   seat: number | null;
+  /** Which side this player is on whenever the room plays in teams. */
+  team: number;
   queue: InputQueue;
   /** Not connected right now. The seat is kept for a while. */
   away: boolean;
@@ -80,6 +79,10 @@ export class GameRoom {
     return this.settings.map;
   }
 
+  get mode(): RoomSettings['mode'] {
+    return this.settings.mode;
+  }
+
   get round(): number {
     return this.sim?.round ?? 0;
   }
@@ -98,7 +101,7 @@ export class GameRoom {
   }
 
   add(member: Member): void {
-    const m: Seated = { ...member, seat: null, queue: new InputQueue(0), away: false, fresh: false, idle: 0 };
+    const m: Seated = { ...member, seat: null, team: this.smallerTeam(), queue: new InputQueue(0), away: false, fresh: false, idle: 0 };
     this.members.push(m);
     this.announce();
     this.showRound(m);
@@ -144,10 +147,37 @@ export class GameRoom {
     this.announce();
   }
 
+  /** Friends pick their own sides, as long as there is room. */
+  pickTeam(id: number, team: number): void {
+    const m = this.members.find((o) => o.id === id);
+    if (!m || this.open || this.playing || m.team === team || this.sizeOf(team) >= TEAM_SIZE) return;
+    m.team = team;
+    this.announce();
+  }
+
+  private sizeOf(team: number): number {
+    return this.members.filter((m) => m.team === team).length;
+  }
+
+  private smallerTeam(): number {
+    return this.sizeOf(1) < this.sizeOf(0) ? 1 : 0;
+  }
+
+  /** In matches between strangers, both sides get the same number of real players, give or take one. */
+  private balance(): void {
+    for (;;) {
+      const [red, blue] = [this.sizeOf(0), this.sizeOf(1)];
+      if (Math.abs(red - blue) < 2) return;
+      // The latest to arrive moves
+      const crowded = red > blue ? 0 : 1;
+      this.members.filter((m) => m.team === crowded).at(-1)!.team = 1 - crowded;
+    }
+  }
+
   start(): void {
     if (this.playing) return;
     const { map, pace } = this.settings;
-    this.sim = createRoom(MAPS[map], this.randomSeed(), this.seatEveryone(), pace);
+    this.sim = createRoom(PLACES[map], this.randomSeed(), this.seatEveryone(), pace);
     this.net = 0;
     this.beginRound();
   }
@@ -188,8 +218,15 @@ export class GameRoom {
   /** Humans first, then bots up to a full sky. */
   private seatEveryone(): Entrant[] {
     this.members.forEach((m, i) => (m.seat = i));
-    const bots = BOT_NAMES.slice(0, SEATS - this.members.length);
-    return [...this.members.map(({ name }) => ({ name })), ...bots.map((name) => ({ name, bot: this.settings.skill }))];
+    if (this.open) this.balance();
+    const { mode, skill } = this.settings;
+    const bots = BOT_NAMES.slice(0, SEATS - this.members.length).map((name) => ({ name, bot: skill }));
+    if (mode === 'solo') return [...this.members.map(({ name }) => ({ name })), ...bots];
+    let red = TEAM_SIZE - this.sizeOf(0);
+    return [
+      ...this.members.map(({ name, team }) => ({ name, team })),
+      ...bots.map((bot) => ({ ...bot, team: red-- > 0 ? 0 : 1 })),
+    ];
   }
 
   private beginRound(): void {
@@ -217,7 +254,7 @@ export class GameRoom {
       map: this.settings.map,
       pace: this.settings.pace,
       shift,
-      planes: entrants.map(({ name, bot }) => ({ name, bot: !!bot })),
+      planes: entrants.map(({ name, bot, team }) => ({ name, bot: !!bot, team })),
     });
   }
 
@@ -237,7 +274,7 @@ export class GameRoom {
     const { code, settings, playing, open } = this;
     // An open room is only ever seen in play
     if (open && !playing) return;
-    const members = this.members.map(({ id, name, away }) => ({ id, name, away }));
+    const members = this.members.map(({ id, name, away, team }) => ({ id, name, away, team }));
     for (const m of this.members) {
       this.tell(m, { t: 'room', open, code, you: m.id, host: this.host!.id, members, settings, playing });
     }

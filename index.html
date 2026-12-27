@@ -81,13 +81,6 @@
 
     <main id="menu">
       <h1 id="name"></h1>
-      <fieldset id="skill" class="choice">
-        <legend>Bots</legend>
-        <label><input type="radio" name="skill" value="easy" /><span>Easy</span></label>
-        <label><input type="radio" name="skill" value="normal" /><span>Normal</span></label>
-        <label><input type="radio" name="skill" value="hard" /><span>Hard</span></label>
-      </fieldset>
-      <p id="best"></p>
       <p id="notice" role="status"></p>
       <div class="row">
         <button id="play-find" class="main" type="button">Find match</button>
@@ -111,14 +104,47 @@
       </ul>
     </main>
 
+    <section id="practice" class="sheet">
+      <h2>Practice</h2>
+      <div id="practice-places" class="places" role="radiogroup" aria-label="Place"></div>
+      <div class="row">
+        <fieldset class="choice">
+          <legend class="hidden-label">Way to play</legend>
+            <label><input type="radio" name="mode" value="solo" /><span>Free for all</span></label>
+            <label><input type="radio" name="mode" value="teams" /><span>Two teams</span></label>
+        </fieldset>
+        <fieldset class="choice">
+          <legend>Bots</legend>
+            <label><input type="radio" name="skill" value="easy" /><span>Easy</span></label>
+            <label><input type="radio" name="skill" value="normal" /><span>Normal</span></label>
+            <label><input type="radio" name="skill" value="hard" /><span>Hard</span></label>
+        </fieldset>
+      </div>
+      <div class="row">
+        <button id="start-practice" class="main" type="button">Fly</button>
+        <button id="practice-back" class="plain" type="button">Back</button>
+        <p id="best"></p>
+      </div>
+    </section>
+
     <section id="find" class="sheet">
       <h2>Find match</h2>
+      <div id="find-places" class="places" role="group" aria-label="Places"></div>
+      <div class="row">
+        <label class="choice"><input id="any-place" type="checkbox" /><span>Any place</span></label>
+        <fieldset class="choice">
+          <legend class="hidden-label">Way to play</legend>
+            <label><input type="radio" name="find-mode" value="any" /><span>Either</span></label>
+            <label><input type="radio" name="find-mode" value="solo" /><span>Free for all</span></label>
+            <label><input type="radio" name="find-mode" value="teams" /><span>Two teams</span></label>
+        </fieldset>
+      </div>
       <form id="find-form" class="row">
         <label class="field">Your name <input class="pilot-name" type="text" maxlength="14" autocomplete="nickname" spellcheck="false" /></label>
         <button id="start-find" class="main" type="submit">Find match</button>
+        <button id="find-back" class="plain" type="button">Back</button>
       </form>
       <p class="online-status" role="status"></p>
-      <button id="find-back" class="plain" type="button">Back</button>
     </section>
 
     <section id="friends" class="sheet">
@@ -148,8 +174,13 @@
           </div>
         </div>
         <div>
-          <ol id="lobby-players"></ol>
-          <p>Coral Islands</p>
+          <div id="lobby-players"></div>
+          <div id="room-places" class="places small" role="radiogroup" aria-label="Place"></div>
+          <fieldset class="choice">
+            <legend class="hidden-label">Way to play</legend>
+            <label><input type="radio" name="room-mode" value="solo" /><span>Free for all</span></label>
+            <label><input type="radio" name="room-mode" value="teams" /><span>Two teams</span></label>
+          </fieldset>
           <fieldset class="choice">
             <legend>Bots</legend>
             <label><input type="radio" name="room-skill" value="easy" /><span>Easy</span></label>

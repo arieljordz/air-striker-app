@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { Matchmaker } from '../src/server/matchmaker';
 
 const solo = (...maps: string[]) => ({ modes: ['solo'], maps });
-const make = () => new Matchmaker(8, 15_000);
+const make = (random = 0) => new Matchmaker(8, 15_000, () => random);
 
 test('eight players start at once', () => {
   const m = make();
@@ -45,6 +45,18 @@ test('an open-minded player goes where most others are', () => {
   m.add(3, solo('b'), 1);
   m.add(4, solo('b'), 1);
   expect(m.next(15_000)).toMatchObject({ map: 'b', ids: [1, 3, 4] });
+});
+
+test('places that suit a group equally well all get their turn', () => {
+  const chosen = [0, 0.3, 0.6, 0.99].map((random) => {
+    const m = make(random);
+    m.add(1, { modes: ['solo', 'teams'], maps: ['a', 'b'] }, 0);
+    m.add(2, { modes: ['solo', 'teams'], maps: ['a', 'b', 'c'] }, 0);
+    const group = m.next(15_000)!;
+    expect(group.ids).toEqual([1, 2]);
+    return `${group.mode} ${group.map}`;
+  });
+  expect(chosen).toEqual(['solo a', 'solo b', 'teams a', 'teams b']);
 });
 
 test('someone who stops looking is forgotten', () => {

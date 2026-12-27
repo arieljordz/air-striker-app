@@ -10,10 +10,52 @@ export interface LandFeature {
   roughness: number;
 }
 
-export type Obstacle =
+/**
+ * Ground that covers the whole map at one height, with canyons, rivers and lakes cut into it.
+ * Without it, everything between the pieces of land is open sea.
+ */
+export interface Ground {
+  height: number;
+  cuts: Cut[];
+  /**
+   * Distances from the centre between which the cuts rise gently to the surface. Without this,
+   * "Turn back" at the edge of the arena would steer planes into canyon walls.
+   */
+  closes?: [from: number, to: number];
+}
+
+/** A cut along a line of points. One point makes a round basin. */
+export interface Cut {
+  path: [x: number, z: number][];
+  /** Width of the flat bottom. */
+  width: number;
+  /** How far the sides take to climb back up. Small values make deadly walls. */
+  bank: number;
+  floor: number;
+  /** How far the sides wander in and out, in metres. */
+  wobble: number;
+}
+
+/** Obstacles must be at least 6 m thick, so nothing can pass through one between two steps. */
+export type Obstacle = (
   | { kind: 'box'; x: number; y: number; z: number; width: number; height: number; depth: number; yaw: number }
   | { kind: 'cylinder'; x: number; y: number; z: number; radius: number; height: number }
-  | { kind: 'sphere'; x: number; y: number; z: number; radius: number };
+  | { kind: 'sphere'; x: number; y: number; z: number; radius: number }
+) & {
+  /** Left out, the map's usual obstacle colour is used. */
+  colour?: number;
+  /** `lit` has rows of bright windows, `glow` shines all over. */
+  finish?: 'lit' | 'glow';
+};
+
+/** A thick cloud that hides planes. Flattened like a cushion. */
+export interface CloudBank {
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  height: number;
+}
 
 export interface SpawnPoint {
   x: number;
@@ -50,6 +92,12 @@ export interface MapLook {
   rock: number;
   obstacle: number;
   cloud: number;
+  /** A second rock colour, in level bands. */
+  rockBand?: number;
+  /** Above about this height, rock is covered in the `highGrass` colour. For snow. */
+  snowLine?: number;
+  /** Night: stars in the sky, and lights on the planes. */
+  night?: boolean;
 }
 
 /** Everything that makes a place. Positions are measured to the centre of a shape. */
@@ -63,13 +111,23 @@ export interface MapData {
   ceiling: number;
   seaLevel: number;
   seabed: number;
+  ground?: Ground;
   land: LandFeature[];
   obstacles: Obstacle[];
   spawns: SpawnPoint[];
   pickups: PickupSpot[];
   /** Places where the storm may close in. The air around each must be easy to fly in. */
   stormEnds: { x: number; z: number }[];
+  /** Low spots between walls or towers, where bots go to shake someone off. */
+  cover: { x: number; y: number; z: number }[];
+  /** Only for show. */
   clouds: { count: number; minHeight: number; maxHeight: number };
-  trees: number;
+  cloudBanks: CloudBank[];
+  /** Beams that sweep the sky. Only for show. */
+  searchlights: { x: number; z: number }[];
+  /** Distance between streets lined with lamps. Only for show. */
+  streets?: number;
+  /** Only for show. They grow between these heights and stay below the lowest flying height. */
+  trees: { kind: 'palm' | 'pine' | 'cactus'; count: number; lowest: number; highest: number };
   look: MapLook;
 }

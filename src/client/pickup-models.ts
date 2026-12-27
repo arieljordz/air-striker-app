@@ -38,16 +38,23 @@ function shapeOf(kind: PickupKind): BufferGeometry {
 
 export class PickupModels {
   private readonly meshes: Mesh[];
+  private readonly shapes: Record<PickupKind, BufferGeometry>;
+  private readonly material = new MeshLambertMaterial({ vertexColors: true, emissive: 0x555555, flatShading: true });
 
   constructor(scene: Scene, map: MapData) {
-    const material = new MeshLambertMaterial({ vertexColors: true, emissive: 0x555555, flatShading: true });
-    const shapes = { repair: shapeOf('repair'), boost: shapeOf('boost'), double: shapeOf('double') };
+    const shapes = (this.shapes = { repair: shapeOf('repair'), boost: shapeOf('boost'), double: shapeOf('double') });
     this.meshes = map.pickups.map((spot) => {
-      const mesh = new Mesh(shapes[spot.kind], material);
+      const mesh = new Mesh(shapes[spot.kind], this.material);
       mesh.position.set(spot.x, spot.y, spot.z);
       scene.add(mesh);
       return mesh;
     });
+  }
+
+  dispose(): void {
+    for (const mesh of this.meshes) mesh.removeFromParent();
+    for (const shape of Object.values(this.shapes)) shape.dispose();
+    this.material.dispose();
   }
 
   update(world: World, time: number): void {

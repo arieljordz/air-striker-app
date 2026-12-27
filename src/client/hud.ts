@@ -2,8 +2,9 @@ import { Vector3, type PerspectiveCamera, type WebGLRenderer } from 'three';
 import type { Aim } from '../sim/aim';
 import { COMBAT, ROUND, stormTimes, type StormPace } from '../sim/const';
 import type { Room } from '../sim/room';
-import type { Fighter } from '../sim/state';
+import type { Fighter, World } from '../sim/state';
 import { gunsLocked, outsideStorm, timeOf } from '../sim/storm';
+import { inCloud } from '../sim/terrain';
 import { planesLeft } from '../sim/world';
 import type { PlaneView } from './camera';
 import { cssColour, PLANE_COLOURS } from './fleet';
@@ -76,6 +77,7 @@ export class Hud {
   private readonly toastBox = el('toast');
   private readonly debugBox = el('debug');
   private readonly foes: HTMLElement[];
+  private painted: World | null = null;
   private readonly point = new Vector3();
   private debugOn = new URLSearchParams(location.search).has('debug');
   private frames = 0;
@@ -84,10 +86,9 @@ export class Hud {
 
   constructor() {
     this.debugBox.hidden = !this.debugOn;
-    this.foes = PLANE_COLOURS.map((_, id) => {
+    this.foes = PLANE_COLOURS.map(() => {
       const node = document.createElement('div');
       node.className = 'foe';
-      node.style.setProperty('--foe', cssColour(id));
       el('foes').append(node);
       return node;
     });
@@ -148,7 +149,8 @@ export class Hud {
     this.radar.draw(world, me.id, view, views);
     this.speed(String(Math.round(view.speed * 3.6)));
     this.height(String(Math.round(view.y)));
-    this.left(String(planesLeft(world)));
+    const ours = world.fighters.filter((f) => f.alive && f.team === me.team).length;
+    this.left(world.teams ? `${ours} v ${planesLeft(world) - ours}` : String(planesLeft(world)));
     this.warning(!me.alive || !flying ? '' : me.outOfBounds ? 'Turn back' : outsideStorm(world.storm, me.x, me.z) ? 'Get back inside the storm wall' : '');
     this.extra(
       !counting && gunsLocked(world)
@@ -165,10 +167,16 @@ export class Hud {
     this.markAim(this.aimMark, view, me.alive ? aim : null, camera);
     this.markAim(this.leadMark, view, target?.lead ?? null, camera);
     this.leadMark.classList.toggle('locked', !!target?.locked);
+    if (this.painted !== world) {
+      this.painted = world;
+      world.fighters.forEach((f) => this.foes[f.id]!.style.setProperty('--foe', cssColour(world, f.id)));
+    }
     this.foes.forEach((node, id) => {
       const f = world.fighters[id];
+      const friend = f?.team === me.team;
+      node.classList.toggle('friend', friend);
       node.classList.toggle('leader', id === world.leader);
-      this.markFoe(node, id !== me.id && f?.alive && me.alive ? views(id) : null, view, camera);
+      this.markFoe(node, id !== me.id && f?.alive && me.alive && (friend || !inCloud(world.map, f.x, f.y, f.z)) ? views(id) : null, view, camera);
     });
   }
 

@@ -9,6 +9,7 @@ import {
   MeshBasicMaterial,
   MeshLambertMaterial,
   SphereGeometry,
+  type BufferGeometry,
 } from 'three';
 import { merge, tint } from './geometry';
 
@@ -20,6 +21,7 @@ export interface PlaneModel {
   root: Group;
   shadow: Mesh;
   spin(radians: number): void;
+  dispose(): void;
 }
 
 const paint = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -28,10 +30,23 @@ const bladePaint = new MeshLambertMaterial({ color: DARK });
 const blurShape = new CircleGeometry(1.7, 20);
 const blurPaint = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, side: DoubleSide, depthWrite: false });
 
-/** A small propeller plane facing -Z, about 9 m long and 11 m wide. */
-export function createPlaneModel(colour: number): PlaneModel {
+/** Wing markings, so teams differ by more than colour: two stripes on each wing, or a large dot. */
+function markings(team: number, colour: number): BufferGeometry[] {
+  return [-1, 1].flatMap((side) =>
+    team === 0
+      ? [2.1, 3.1].map((out) => tint(new BoxGeometry(0.5, 0.28, 1.92).translate(side * out, -0.3, -0.9), colour))
+      : [
+          tint(new CylinderGeometry(0.92, 0.92, 0.27, 14).translate(side * 2.6, -0.3, -0.9), DARK),
+          tint(new CylinderGeometry(0.72, 0.72, 0.31, 14).translate(side * 2.6, -0.3, -0.9), colour),
+        ],
+  );
+}
+
+/** A small propeller plane facing -Z, about 9 m long and 11 m wide. `team` adds its wing markings. */
+export function createPlaneModel(colour: number, team: number | null = null): PlaneModel {
   const nose = -Math.PI / 2; // turns an upright cylinder so its top faces forward
   const body = merge([
+    ...(team === null ? [] : markings(team, colour)),
     tint(new CylinderGeometry(0.98, 1.05, 2.4, 10).rotateX(nose).translate(0, 0, -2.5), colour),
     tint(new CylinderGeometry(1.05, 0.38, 5.2, 10).rotateX(nose).translate(0, 0.05, 1.3), CREAM),
     tint(new CylinderGeometry(0.86, 0.99, 0.35, 10).rotateX(nose).translate(0, 0, -3.85), DARK),
@@ -67,5 +82,16 @@ export function createPlaneModel(colour: number): PlaneModel {
     new MeshBasicMaterial({ color: 0x06303f, transparent: true, depthWrite: false }),
   );
 
-  return { root, shadow, spin: (radians) => propeller.rotateZ(radians) };
+  return {
+    root,
+    shadow,
+    spin: (radians) => propeller.rotateZ(radians),
+    dispose() {
+      root.removeFromParent();
+      shadow.removeFromParent();
+      body.dispose();
+      shadow.geometry.dispose();
+      (shadow.material as MeshBasicMaterial).dispose();
+    },
+  };
 }

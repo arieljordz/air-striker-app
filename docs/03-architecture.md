@@ -50,6 +50,10 @@ Resolving eliminations together is what makes same-tick ties fair. State is plai
 Each map is one data file: size, ceiling, terrain, obstacles, spawns, pickups, storm end points, clouds, lighting and sky.
 
 - Terrain is a height function built from data and a seed. Collision and visuals both use it.
+- Places on land start from level ground, with canyons and rivers cut along paths. Each map is prepared once, so height lookups stay quick.
+- Cloud banks are part of the map. The same shapes hide planes from radar, arrows, aim assist and bots, and are drawn on screen.
+- Cover points tell bots where low flying is safe between walls and towers.
+- The page builds one place at a time and gives the memory back when it changes.
 - Obstacles are boxes, cylinders and spheres. Arches and bridges are made from several.
 - A test checks every map: spawns are in open air, pickups are reachable, and storm end points are flyable.
 
@@ -59,7 +63,8 @@ Each map is one data file: size, ceiling, terrain, obstacles, spawns, pickups, s
 |---|---|
 | `hello` | protocol version, name, optional session key |
 | `find` / `create` / `join` / `leave` | modes and places, room settings, or code |
-| `host` | settings change or start |
+| `set` / `start` | the host changes the settings or starts |
+| `team` | the player moves to the other team in a private room |
 | `input` | sequence number, steer x and y, fire, boost, time of the view the player saw |
 
 | From server | Contents |

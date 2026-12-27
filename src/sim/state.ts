@@ -25,6 +25,8 @@ export interface BotBrain {
   /** Where the target was at the last decision. Bots act on this, not on live data. */
   seen: Motion;
   seenAge: number;
+  /** False while clouds, land or buildings are in the way. */
+  sees: boolean;
   aimYaw: number;
   aimPitch: number;
   goal: { x: number; y: number; z: number };
@@ -35,6 +37,8 @@ export interface BotBrain {
 export interface Fighter extends Plane {
   id: number;
   name: string;
+  /** Planes of one team cannot hurt each other. In a free for all everyone is a team of their own. */
+  team: number;
   bot: BotBrain | null;
   /** Touch players get a little more aim assist. */
   touch: boolean;
@@ -101,6 +105,8 @@ export interface Storm {
 
 export interface World {
   map: MapData;
+  /** Two teams, or everyone for themselves. */
+  teams: boolean;
   rng: Rng;
   tick: number;
   fighters: Fighter[];

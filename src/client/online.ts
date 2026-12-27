@@ -12,12 +12,15 @@ import {
   type RoomSettings,
   type RoundInfo,
 } from '../shared/protocol';
+import { TEAM_SIZE } from '../sim/const';
 import { Connection, serverAddress, type ConnectionState } from './connection';
+import { cssTeam, TEAM_NAMES } from './fleet';
+import { fillPlaceCards, PlacePicker } from './place-cards';
 import { save, saved } from './saved';
 
 export interface OnlineEvents {
-  /** The room screen should show: just joined, or back from a match. */
-  onRoom(): void;
+  /** The room screen should show: just joined, back from a match, or something in it changed. */
+  onRoom(room: RoomInfo): void;
   onRound(start: RoundInfo): void;
   onBytes(bytes: Uint8Array): void;
   onSkipping(): void;
@@ -35,13 +38,20 @@ const REFUSALS: Record<Refusal, string> = {
   closing: 'The server is restarting. Try again in a minute.',
 };
 
-/** Any place and any way to play. There is only one of each until Phase 6. */
-const ANY_MATCH: ClientMessage = { t: 'find', modes: [...MODES], maps: [...MAPS] };
 const SEAT = 'air-striker-seat';
 /** Rounds send 20 messages a second, so this much silence means the connection is dead. */
 const SILENCE_MS = 5000;
 
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+const settingOf = (input: HTMLInputElement): keyof RoomSettings => input.name.replace('room-', '') as keyof RoomSettings;
+
+/** A new room starts with the place and mode used last. */
+const usualSettings = (): RoomSettings => ({
+  ...DEFAULT_SETTINGS,
+  map: MAPS.find((m) => m === saved.place) ?? DEFAULT_SETTINGS.map,
+  mode: MODES.find((m) => m === saved.mode) ?? DEFAULT_SETTINGS.mode,
+});
 
 /** Kept for this tab only, so a page that the phone threw away can still return to its seat. */
 const seat = {
@@ -79,9 +89,21 @@ export class Online {
   private readonly codeBox = byId<HTMLInputElement>('room-code');
   private readonly statuses = [...document.querySelectorAll<HTMLElement>('.online-status')];
   private readonly buttons = ['create-room', 'join-room', 'start-find'].map((id) => byId<HTMLButtonElement>(id));
-  private readonly choices = [...document.querySelectorAll<HTMLInputElement>('#lobby input[type="radio"]')];
+  private readonly findModes = [...document.querySelectorAll<HTMLInputElement>('input[name="find-mode"]')];
+  private readonly findPlaces: PlacePicker;
+  /** The host's settings. Each is named after the setting it changes. */
+  private readonly choices: HTMLInputElement[];
 
   constructor(private readonly events: OnlineEvents) {
+    fillPlaceCards(byId('room-places'), 'room-map', 'radio');
+    this.choices = [...document.querySelectorAll<HTMLInputElement>('#lobby input[type="radio"]')];
+    const keep = (): void => save({ findPlaces: this.findPlaces.chosen, findMode: this.findMode });
+    this.findPlaces = new PlacePicker(byId('find-places'), byId<HTMLInputElement>('any-place'), saved.findPlaces, keep);
+    for (const input of this.findModes) {
+      input.checked = input.value === saved.findMode;
+      input.addEventListener('change', keep);
+    }
+    if (!this.findModes.some((i) => i.checked)) this.findModes[0]!.checked = true;
     for (const box of this.nameBoxes) {
       box.value = saved.name;
       box.addEventListener('input', () => {
@@ -89,7 +111,7 @@ export class Online {
       });
     }
     this.codeBox.addEventListener('input', () => (this.codeBox.value = this.codeBox.value.toUpperCase()));
-    byId('create-room').addEventListener('click', () => this.enter({ t: 'create', settings: DEFAULT_SETTINGS }));
+    byId('create-room').addEventListener('click', () => this.enter({ t: 'create', settings: usualSettings() }));
     byId<HTMLFormElement>('find-form').addEventListener('submit', (e) => {
       e.preventDefault();
       this.find();
@@ -129,8 +151,17 @@ export class Online {
     (this.hasName && box?.closest('#friends') ? this.codeBox : box)?.focus({ preventScroll: true });
   }
 
+  private get findMode(): string {
+    return this.findModes.find((i) => i.checked)!.value;
+  }
+
+  private get anyMatch(): ClientMessage {
+    const mode = this.findMode;
+    return { t: 'find', modes: MODES.filter((m) => mode === 'any' || m === mode), maps: this.findPlaces.chosen };
+  }
+
   find(): void {
-    this.enter(ANY_MATCH);
+    this.enter(this.anyMatch);
   }
 
   /** Leaves this match and looks for another. */
@@ -140,10 +171,10 @@ export class Online {
     this.room = null;
     this.inRound = false;
     seat.set(null);
-    this.wish = ANY_MATCH;
+    this.wish = this.anyMatch;
     this.busy(true);
     this.say('Looking for players...');
-    this.line.send(ANY_MATCH);
+    this.line.send(this.wish);
   }
 
   send(bytes: Uint8Array<ArrayBuffer>): void {
@@ -202,7 +233,8 @@ export class Online {
   }
 
   private busy(on: boolean): void {
-    for (const b of this.buttons) b.disabled = on;
+    for (const b of [...this.buttons, ...this.findModes]) b.disabled = on;
+    this.findPlaces.disabled = on;
   }
 
   private enter(wish: ClientMessage): void {
@@ -295,7 +327,7 @@ export class Online {
         this.show(m);
         if (m.playing) break;
         this.inRound = false;
-        this.events.onRoom();
+        this.events.onRoom(m);
         break;
       case 'round':
         this.inRound = true;
@@ -328,32 +360,64 @@ export class Online {
 
   private show(room: RoomInfo): void {
     byId('lobby-code').textContent = room.code;
-    byId('lobby-players').replaceChildren(
-      ...room.members.map(({ id, name, away }) => {
-        const item = document.createElement('li');
-        item.textContent = name;
-        const notes = [id === room.you && 'you', id === room.host && 'host', away && 'away'].filter(Boolean).join(', ');
-        if (notes) {
-          const tag = document.createElement('small');
-          tag.textContent = notes;
-          item.append(' ', tag);
-        }
-        return item;
-      }),
-    );
+    this.showPlayers(room);
     const { isHost } = this;
     for (const input of this.choices) {
-      input.checked = room.settings[input.name === 'room-skill' ? 'skill' : 'pace'] === input.value;
+      input.checked = room.settings[settingOf(input)] === input.value;
       input.disabled = !isHost;
     }
     byId('start-room').hidden = !isHost;
     byId('lobby-status').textContent = isHost ? 'Bots fill the empty places.' : 'Waiting for the host to start.';
   }
 
+  private showPlayers(room: RoomInfo): void {
+    const list = (members: RoomInfo['members']): HTMLOListElement => {
+      const ol = document.createElement('ol');
+      ol.append(
+        ...members.map(({ id, name, away }) => {
+          const item = document.createElement('li');
+          item.textContent = name;
+          const notes = [id === room.you && 'you', id === room.host && 'host', away && 'away'].filter(Boolean).join(', ');
+          if (notes) {
+            const tag = document.createElement('small');
+            tag.textContent = notes;
+            item.append(' ', tag);
+          }
+          return item;
+        }),
+      );
+      return ol;
+    };
+    if (room.settings.mode === 'solo') {
+      byId('lobby-players').replaceChildren(list(room.members));
+      return;
+    }
+    const mine = room.members.find((m) => m.id === room.you)?.team;
+    byId('lobby-players').replaceChildren(
+      ...TEAM_NAMES.map((name, team) => {
+        const side = document.createElement('section');
+        const members = room.members.filter((m) => m.team === team);
+        const head = document.createElement('h3');
+        head.textContent = name;
+        head.style.setProperty('--plane', cssTeam(team));
+        if (mine !== team) {
+          const join = document.createElement('button');
+          Object.assign(join, { type: 'button', className: 'plain', textContent: 'Join', disabled: members.length >= TEAM_SIZE });
+          join.setAttribute('aria-label', `Join ${name}`);
+          join.addEventListener('click', () => this.line?.send({ t: 'team', team }));
+          head.append(join);
+        }
+        side.append(head, list(members));
+        return side;
+      }),
+    );
+  }
+
   private change(): void {
-    const pick = (name: string): string => this.choices.find((c) => c.name === name && c.checked)!.value;
-    const settings = { ...this.room!.settings, skill: pick('room-skill'), pace: pick('room-pace') } as RoomSettings;
-    this.line?.send({ t: 'set', settings });
+    const settings: Record<string, string> = { ...this.room!.settings };
+    for (const c of this.choices) if (c.checked) settings[settingOf(c)] = c.value;
+    save({ place: settings.map, mode: settings.mode });
+    this.line?.send({ t: 'set', settings: settings as unknown as RoomSettings });
   }
 
   private async share(): Promise<void> {

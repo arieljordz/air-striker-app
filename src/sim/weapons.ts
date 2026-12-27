@@ -3,7 +3,7 @@ import { COMBAT, DT, SCORE, TICK_RATE } from './const';
 import { clamp01 } from './math';
 import { createPastPlane, pastPlane } from './past';
 import type { Bullet, Fighter, World } from './state';
-import { hitsObstacle, isAboveLand, surfaceHeight } from './terrain';
+import { hitsObstacle, inCloud, isAboveLand, surfaceHeight } from './terrain';
 
 const me = createMotion();
 const them = createMotion();
@@ -77,8 +77,10 @@ function assistedAim(world: World, f: Fighter): Aim {
   let found = false;
   motionOf(f, me);
   for (const other of world.fighters) {
-    if (other.id === f.id || !other.alive) continue;
-    leadShot(me, motionOf(f.lag ? pastPlane(world, other.id, f.lag, was) : other, them), lead);
+    if (other.team === f.team || !other.alive) continue;
+    motionOf(f.lag ? pastPlane(world, other.id, f.lag, was) : other, them);
+    if (inCloud(world.map, them.x, them.y, them.z)) continue;
+    leadShot(me, them, lead);
     if (lead.time > COMBAT.bulletLife) continue;
     const off = angleOff(f, lead);
     if (off < closest) {
@@ -98,6 +100,7 @@ export function moveBullets(world: World, onHit?: typeof hurt): void {
   const { map } = world;
   for (const b of world.bullets) {
     if (!b.live) continue;
+    const { team } = world.fighters[b.owner]!;
     const x = b.x + b.vx * DT;
     const y = b.y + b.vy * DT;
     const z = b.z + b.vz * DT;
@@ -105,7 +108,7 @@ export function moveBullets(world: World, onHit?: typeof hurt): void {
     let first = 2;
     let victim: Fighter | null = null;
     for (const f of world.fighters) {
-      if (!f.alive || f.id === b.owner) continue;
+      if (!f.alive || f.team === team) continue;
       let when: number;
       if (b.lag) {
         pastPlane(world, f.id, b.lag + 1, was);

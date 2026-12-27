@@ -16,6 +16,7 @@ import {
   SOCKET_PATH,
   type ClientMessage,
   type MapName,
+  type ModeName,
   type Refusal,
   type ServerMessage,
 } from '../shared/protocol';
@@ -278,6 +279,9 @@ export class GameServer {
         this.enter(session, wanted);
         return;
       }
+      case 'team':
+        room?.pickTeam(member.id, message.team);
+        return;
       case 'leave':
         this.leave(session);
         return;
@@ -376,10 +380,10 @@ export class GameServer {
   // Finding a match
 
   /** A match that is on has free seats and real players, so it comes before waiting for a new one. */
-  private find(session: Session, wish: { modes: string[]; maps: MapName[] }): void {
+  private find(session: Session, wish: { modes: ModeName[]; maps: MapName[] }): void {
     const { avoid } = session;
     const possible = [...this.rooms.values()]
-      .filter((r) => r.open && !r.full && wish.maps.includes(r.map))
+      .filter((r) => r.open && !r.full && wish.maps.includes(r.map) && wish.modes.includes(r.mode))
       .sort((a, b) => b.members.length - a.members.length);
     const wanted = possible.find((r) => r !== avoid?.room || r.round !== avoid.round);
     const noSpace = this.rooms.size >= this.options.maxRooms;
@@ -404,13 +408,13 @@ export class GameServer {
     if (wait !== null) this.matchTimer = setTimeout(() => this.arrange(), wait + 5);
   }
 
-  private startMatch({ ids, map }: Group): void {
+  private startMatch({ ids, map, mode }: Group): void {
     const players = [...this.sessions.values()].filter((s) => ids.includes(s.member.id));
     if (this.closing || this.rooms.size >= this.options.maxRooms) {
       for (const s of players) if (s.client) this.refuse(s.client, this.closing ? 'closing' : 'busy');
       return;
     }
-    const settings = { ...DEFAULT_SETTINGS, map: map as MapName };
+    const settings = { ...DEFAULT_SETTINGS, map: map as MapName, mode: mode as ModeName };
     const room = new GameRoom(this.newCode(), settings, () => randomInt(2 ** 32), true);
     this.rooms.set(room.code, room);
     for (const s of players) this.enter(s, room);

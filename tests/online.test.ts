@@ -6,7 +6,7 @@ import { GameRoom } from '../src/server/game-room';
 import { createBrain, thinkBot } from '../src/sim/bots';
 import { DT } from '../src/sim/const';
 import { idleInput, type PlaneInput } from '../src/sim/flight';
-import { coralIslands as map } from '../src/sim/maps/coral-islands';
+import { PLACES } from '../src/sim/maps';
 import { createRng, nextRandom } from '../src/sim/rng';
 import type { Room } from '../src/sim/room';
 import type { BotBrain } from '../src/sim/state';
@@ -83,7 +83,7 @@ class Player {
     const m = JSON.parse(message) as ServerMessage;
     if (m.t !== 'round') return;
     if (this.link) this.link.begin(m as RoundInfo);
-    else this.link = new OnlineLink(m as RoundInfo, map, (bytes) => this.up.push(this.match.now, bytes));
+    else this.link = new OnlineLink(m as RoundInfo, PLACES[m.map], (bytes) => this.up.push(this.match.now, bytes));
   }
 
   step(): void {
@@ -163,6 +163,20 @@ describe('two players on one server', () => {
     const perSecond = a.bytesIn / (match.now / 1000);
     console.log(`${line.delay} ms: 95% of corrections under ${typical(a.corrections, 0.95).toFixed(2)} m, 99% ${typical(a.corrections, 0.99).toFixed(2)} m, ${(perSecond / 1000).toFixed(2)} KB/s per player`);
   });
+});
+
+test.each(['red-canyon', 'frost-peaks', 'neon-harbor'] as const)('teams play a whole round together in %s', (map) => {
+  const match = new Match({ map, mode: 'teams', skill: 'easy', pace: 'fast' });
+  const a = match.join(FAR, goodPilot());
+  const b = match.join(FAR, goodPilot());
+  match.room.start();
+  match.run(400, () => a.results.length > 0 && b.results.length > 0);
+  expect(a.results[0]).toEqual(b.results[0]);
+  expect([...a.results[0]!].sort()).toEqual([1, 1, 1, 1, 2, 2, 2, 2]);
+  const { world } = a.link!.room;
+  expect(world.teams).toBe(true);
+  expect(world.fighters.map((f) => f.team)).toEqual(truth(match).world.fighters.map((f) => f.team));
+  expect(typical([...a.corrections, ...b.corrections], 0.95)).toBeLessThan(1.7);
 });
 
 test('the plane answers at once, whatever the delay', () => {

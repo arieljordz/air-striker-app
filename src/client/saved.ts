@@ -7,10 +7,16 @@ interface Saved {
   muted: boolean;
   /** The name used online. */
   name: string;
+  /** Choices for practice, and for a new room. */
+  place: string;
+  mode: string;
+  /** Choices for Find match. */
+  findPlaces: string[];
+  findMode: string;
 }
 
 const KEY = 'air-striker';
-const defaults: Saved = { best: {}, skill: 'normal', muted: false, name: '' };
+const defaults: Saved = { best: {}, skill: 'normal', muted: false, name: '', place: 'coral-islands', mode: 'solo', findPlaces: [], findMode: 'any' };
 
 function load(): Saved {
   try {
@@ -32,14 +38,15 @@ export function save(change: Partial<Saved>): void {
   }
 }
 
-/** Bests are kept apart for each place and bot skill. */
-const bestKey = (map: string, skill: BotSkill): string => `${map}/${skill}`;
+/** Bests are kept apart for each place, way to play and bot skill. */
+export const bestKey = (map: string, mode: string, skill: BotSkill): string =>
+  mode === 'solo' ? `${map}/${skill}` : `${map}/${mode}/${skill}`;
 
-export const bestScore = (map: string, skill: BotSkill): number => Number(saved.best[bestKey(map, skill)]) || 0;
+export const bestScore = (key: string): number => Number(saved.best[key]) || 0;
 
 /** Returns true when the score beats the best so far. */
-export function offerScore(map: string, skill: BotSkill, score: number): boolean {
-  if (score <= bestScore(map, skill)) return false;
-  save({ best: { ...saved.best, [bestKey(map, skill)]: score } });
+export function offerScore(key: string, score: number): boolean {
+  if (score <= bestScore(key)) return false;
+  save({ best: { ...saved.best, [key]: score } });
   return true;
 }

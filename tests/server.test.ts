@@ -205,6 +205,25 @@ test('finding a match: waits, starts with bots, and lets others in for the next 
   expect(game.health()).toMatchObject({ rooms: 1 });
 });
 
+test('nobody is put into a place or a way to play they did not choose', async () => {
+  await open({ matchWait: 100, maxRooms: 4 });
+  const a = await greet('Ann');
+  a.say({ t: 'find', modes: ['teams'], maps: ['frost-peaks'] });
+  expect(await a.until(() => a.last('round'))).toMatchObject({ map: 'frost-peaks' });
+  expect(a.last('round')!.planes.filter((p) => p.team === 0)).toHaveLength(4);
+  // The match that is on would suit neither of these
+  const b = await greet('Ben');
+  b.say({ t: 'find', modes: ['solo'], maps: ['frost-peaks'] });
+  expect((await b.until(() => b.last('round'))).planes[0]!.team).toBeUndefined();
+  const c = await greet('Cat');
+  c.say({ t: 'find', modes: ['teams'], maps: ['neon-harbor'] });
+  expect(await c.until(() => c.last('round'))).toMatchObject({ map: 'neon-harbor', seat: 0 });
+  expect(game.health()).toMatchObject({ rooms: 3 });
+  const d = await greet('Dan');
+  d.say({ t: 'find', modes: ['solo', 'teams'], maps: ['coral-islands', 'neon-harbor'] });
+  expect(await d.until(() => d.last('round'))).toMatchObject({ map: 'neon-harbor', seat: -1 });
+});
+
 test('eight players do not have to wait', async () => {
   await open({ matchWait: 60_000 });
   const all = await Promise.all(Array.from({ length: 8 }, (_, i) => greet(`P${i}`)));

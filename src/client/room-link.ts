@@ -27,8 +27,8 @@ export interface RoomLink {
   nextRound(): void;
 }
 
-export function openPractice(map: MapData, seed: number, player: string, bots: Entrant[]): RoomLink {
-  const room = createRoom(map, seed, [{ name: player }, ...bots]);
+export function practiceRoom(map: MapData, seed: number, player: Entrant, bots: Entrant[]): RoomLink {
+  const room = createRoom(map, seed, [player, ...bots]);
   return {
     room,
     me: 0,

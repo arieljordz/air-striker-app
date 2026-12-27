@@ -25,8 +25,10 @@ describe('messages from players', () => {
     '{"t":"hello","v":1,"name":{}}', '{"t":"join"}', '{"t":"join","code":"ABC"}', '{"t":"join","code":"AEIO"}',
     '{"t":"create"}', '{"t":"hello","v":1,"name":"a","key":"short"}', '{"t":"hello","v":1,"name":"a","key":7}',
     '{"t":"find"}', '{"t":"find","modes":[],"maps":["coral-islands"]}', '{"t":"find","modes":["solo"],"maps":["moon"]}',
-    '{"t":"find","modes":["solo"],"maps":["coral-islands","coral-islands"]}', '{"t":"create","settings":{"map":"moon","skill":"easy","pace":"slow"}}',
-    '{"t":"set","settings":{"map":"coral-islands","skill":"__proto__","pace":"slow"}}',
+    '{"t":"find","modes":["solo"],"maps":["coral-islands","coral-islands"]}', '{"t":"create","settings":{"map":"moon","mode":"solo","skill":"easy","pace":"slow"}}',
+    '{"t":"create","settings":{"map":"red-canyon","mode":"trio","skill":"easy","pace":"slow"}}', '{"t":"create","settings":{"map":"red-canyon","skill":"easy","pace":"slow"}}',
+    '{"t":"team"}', '{"t":"team","team":2}', '{"t":"team","team":"1"}',
+    '{"t":"set","settings":{"map":"coral-islands","mode":"solo","skill":"__proto__","pace":"slow"}}',
   ])('refuses %s', (text) => expect(readClientMessage(text)).toBeNull());
 
   test('accepts good ones, and drops anything extra', () => {

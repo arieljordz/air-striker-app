@@ -2,9 +2,9 @@ import { BufferAttribute, Color, type BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Gives a shape one flat colour so many shapes can be merged into a single draw. */
-export function tint(geometry: BufferGeometry, hex: number): BufferGeometry {
+export function tint(geometry: BufferGeometry, hex: number, keepPicture = false): BufferGeometry {
   const g = geometry.index ? geometry.toNonIndexed() : geometry;
-  g.deleteAttribute('uv');
+  if (!keepPicture) g.deleteAttribute('uv');
   const color = new Color(hex);
   const count = g.getAttribute('position').count;
   const colors = new Float32Array(count * 3);

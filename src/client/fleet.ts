@@ -1,4 +1,17 @@
-import { ConeGeometry, CylinderGeometry, Mesh, MeshBasicMaterial, Vector3, type Scene } from 'three';
+import {
+  AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
+  CanvasTexture,
+  ConeGeometry,
+  CylinderGeometry,
+  Mesh,
+  MeshBasicMaterial,
+  Points,
+  PointsMaterial,
+  Vector3,
+  type Scene,
+} from 'three';
 import type { Fighter, GameEvent, World } from '../sim/state';
 import { COMBAT } from '../sim/const';
 import type { MapData } from '../sim/maps/types';
@@ -11,7 +24,15 @@ import { createPlaneModel, type PlaneModel } from './plane-model';
 
 export const PLANE_COLOURS = [0xff5a4d, 0x3d8bff, 0xffc21a, 0x9a63f5, 0x27b86f, 0xff8a1f, 0xff74b8, 0x14b3bd] as const;
 
-export const cssColour = (id: number): string => `#${PLANE_COLOURS[id]!.toString(16).padStart(6, '0')}`;
+export const TEAM_COLOURS = [0xff5a4d, 0x3d8bff] as const;
+export const TEAM_NAMES = ['Red team', 'Blue team'] as const;
+
+const colourOf = (world: World, id: number): number =>
+  world.teams ? TEAM_COLOURS[world.fighters[id]!.team]! : PLANE_COLOURS[id]!;
+
+const css = (hex: number): string => `#${hex.toString(16).padStart(6, '0')}`;
+export const cssColour = (world: World, id: number): string => css(colourOf(world, id));
+export const cssTeam = (team: number): string => css(TEAM_COLOURS[team]!);
 
 const SMOKE_BELOW = 0.4;
 const FIRE_BELOW = 0.2;
@@ -20,6 +41,8 @@ const WINGTIP = 5.4;
 
 interface Seat {
   model: PlaneModel;
+  /** What the model is painted as. */
+  paint: string;
   view: PlaneView;
   before: PlaneView;
   /** A shot-down plane tumbles for a moment before it explodes. This is only for show. */
@@ -49,23 +72,70 @@ function createCrown(): Mesh {
   return new Mesh(merge([band, ...points]), new MeshBasicMaterial({ vertexColors: true, fog: false }));
 }
 
+/** Lights at night: red and green on the wing tips, and a white flash on the tail. */
+class NightLights {
+  private static readonly PLACES = [[-WINGTIP, -0.1, -0.6], [WINGTIP, -0.1, -0.6], [0, 1.5, 4.2]] as const;
+  private readonly shape = new BufferGeometry();
+  readonly points: Points;
+  private readonly spot = new Vector3();
+
+  constructor(planes: number) {
+    const colours = Array.from({ length: planes }, () => [1, 0.12, 0.1, 0.15, 1, 0.3, 1, 1, 1]).flat();
+    this.shape.setAttribute('position', new BufferAttribute(new Float32Array(planes * 9), 3));
+    this.shape.setAttribute('color', new BufferAttribute(new Float32Array(colours), 3));
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 32;
+    const ctx = canvas.getContext('2d')!;
+    const glow = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+    glow.addColorStop(0, '#fff');
+    glow.addColorStop(0.3, 'rgb(255 255 255 / 0.75)');
+    glow.addColorStop(1, 'rgb(255 255 255 / 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 32, 32);
+    // The same size at any distance, so far planes are easy to spot
+    this.points = new Points(
+      this.shape,
+      new PointsMaterial({
+        size: 13 * Math.min(devicePixelRatio, 2), sizeAttenuation: false, vertexColors: true, map: new CanvasTexture(canvas),
+        blending: AdditiveBlending, transparent: true, depthWrite: false, fog: false,
+      }),
+    );
+    this.points.frustumCulled = false;
+  }
+
+  update(seats: readonly Seat[], time: number): void {
+    const place = this.shape.getAttribute('position');
+    seats.forEach((seat, i) => {
+      NightLights.PLACES.forEach(([x, y, z], k) => {
+        const on = !seat.gone && !seat.wreck && (k < 2 || (time + i * 0.17) % 1.1 < 0.12);
+        if (on) seat.model.root.localToWorld(this.spot.set(x, y, z));
+        else this.spot.set(0, -9000, 0);
+        place.setXYZ(i * 3 + k, this.spot.x, this.spot.y, this.spot.z);
+      });
+    });
+    place.needsUpdate = true;
+  }
+}
+
 /** Draws every plane, blended between ticks, with its shadow, smoke and wreck. */
 export class Fleet {
   private readonly seats: Seat[];
   private readonly tip = new Vector3();
   private readonly crown = createCrown();
+  private readonly lights = new NightLights(PLANE_COLOURS.length);
+  private map!: MapData;
+  private time = 0;
   onExplode: (x: number, y: number, z: number) => void = () => {};
 
   constructor(
-    scene: Scene,
-    private readonly map: MapData,
+    private readonly scene: Scene,
     private readonly effects: Effects,
   ) {
-    scene.add(this.crown);
+    scene.add(this.crown, this.lights.points);
     this.seats = PLANE_COLOURS.map((colour) => {
       const model = createPlaneModel(colour);
       scene.add(model.root, model.shadow);
-      return { model, view: blank(), before: blank(), wreck: null, gone: true, puffIn: 0 };
+      return { model, paint: '', view: blank(), before: blank(), wreck: null, gone: true, puffIn: 0 };
     });
   }
 
@@ -79,14 +149,26 @@ export class Fleet {
   }
 
   reset(world: World): void {
+    this.map = world.map;
+    this.lights.points.visible = !!world.map.look.night;
     this.seats.forEach((seat, i) => {
       const f = world.fighters[i];
+      if (f) this.repaint(seat, world, f);
       seat.gone = !f?.alive;
       seat.wreck = null;
       if (!f) return;
       copyView(f, seat.before);
       copyView(f, seat.view);
     });
+  }
+
+  private repaint(seat: Seat, world: World, f: Fighter): void {
+    const paint = world.teams ? `team ${f.team}` : '';
+    if (paint === seat.paint) return;
+    seat.paint = paint;
+    seat.model.dispose();
+    seat.model = createPlaneModel(colourOf(world, f.id), world.teams ? f.team : null);
+    this.scene.add(seat.model.root, seat.model.shadow);
   }
 
   beforeTick(world: World): void {
@@ -129,6 +211,8 @@ export class Fleet {
       else if (seat.wreck) this.fall(seat, seat.wreck, dt);
       this.draw(seat, f, dt);
     });
+    this.time += dt;
+    if (this.lights.points.visible) this.lights.update(this.seats, this.time);
     const leader = world.fighters[world.leader];
     this.crown.visible = !!leader?.alive;
     if (leader?.alive) {

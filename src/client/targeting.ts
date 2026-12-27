@@ -1,6 +1,7 @@
 import { angleOff, createLead, createMotion, leadShot, motionOf, type Lead } from '../sim/aim';
 import { COMBAT } from '../sim/const';
 import type { Fighter, World } from '../sim/state';
+import { inCloud } from '../sim/terrain';
 
 export interface Target {
   lead: Lead;
@@ -26,7 +27,7 @@ export function findTarget(world: World, f: Fighter, ahead = 0): Target | null {
   found.off = SHOW_WITHIN;
   let any = false;
   for (const other of world.fighters) {
-    if (other.id === f.id || !other.alive) continue;
+    if (other.team === f.team || !other.alive || inCloud(world.map, other.x, other.y, other.z)) continue;
     motionOf(other, them);
     them.x += them.vx * ahead;
     them.y += them.vy * ahead;

@@ -1,6 +1,6 @@
 # Air Striker: planning docs
 
-**Status:** Phases 1 (flight), 2 (combat), 3 (full round), 4 (online) and 5 (finding matches and returning after a drop) are approved. Phase 4 is live on Render. Phase 6 has not started.
+**Status:** Phases 1 (flight), 2 (combat), 3 (full round), 4 (online) and 5 (finding matches and returning after a drop) are approved. Phase 4 is live on Render. Phase 6 (four places and teams) is built and waits for approval. Phase 7 has not started.
 
 **To run it:** `npm install`, then `npm run dev`. Use `npm run dev:phone` to open it from a phone on the same Wi-Fi. `npm run check` runs every check. Press the backquote key, or add `?debug` to the address, to see the frame rate. Choose bot skill on the title screen. Online play works in both, with nothing else to start: open two tabs, or a tab and a phone.
 

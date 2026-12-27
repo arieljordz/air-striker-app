@@ -1,9 +1,10 @@
 import { Scene, WebGLRenderer } from 'three';
 import { APP_NAME, BOT_NAMES } from '../shared/app';
-import { readCode, type RoundInfo } from '../shared/protocol';
-import { BOT_SKILL, COMBAT, DT, STORM, stormTimes } from '../sim/const';
+import { MAPS, MODES, readCode, type ModeName, type RoundInfo } from '../shared/protocol';
+import { BOT_SKILL, COMBAT, DT, STORM, stormTimes, TEAM_SIZE } from '../sim/const';
 import { idleInput, type PlaneInput } from '../sim/flight';
-import { coralIslands } from '../sim/maps/coral-islands';
+import { PLACES } from '../sim/maps';
+import type { MapData } from '../sim/maps/types';
 import { multiplierOf } from '../sim/scoring';
 import type { BotSkill, Fighter, GameEvent, World } from '../sim/state';
 import { outsideStorm, timeOf } from '../sim/storm';
@@ -11,14 +12,15 @@ import { createWorld, stepWorld } from '../sim/world';
 import { ChaseCamera } from './camera';
 import { Controls } from './controls';
 import { Effects } from './effects';
-import { Fleet } from './fleet';
+import { Fleet, TEAM_NAMES } from './fleet';
 import { Hud } from './hud';
 import { Online } from './online';
 import { OnlineLink } from './online-link';
 import { PICKUP_COLOURS, PickupModels } from './pickup-models';
-import { openPractice, type RoomLink } from './room-link';
-import { bestScore, offerScore, save, saved } from './saved';
-import { buildScenery } from './scenery';
+import { fillPlaceCards } from './place-cards';
+import { practiceRoom, type RoomLink } from './room-link';
+import { bestKey, bestScore, offerScore, save, saved } from './saved';
+import { buildScenery, type Scenery } from './scenery';
 import { fillScoreboard, ordinal } from './scoreboard';
 import { Sound } from './sound';
 import { StormWall } from './storm-wall';
@@ -26,7 +28,7 @@ import { findTarget, type Target } from './targeting';
 import './style.css';
 
 /** `flying` covers the countdown too. `watching` is after the player is out, `results` after the round. */
-type Screen = 'title' | 'find' | 'friends' | 'lobby' | 'flying' | 'watching' | 'results' | 'paused';
+type Screen = 'title' | 'practice' | 'find' | 'friends' | 'lobby' | 'flying' | 'watching' | 'results' | 'paused';
 
 const PICKUP_TEXT = { repair: 'Repaired', boost: 'Full boost', double: 'Double damage' };
 /** Seconds to watch a plane fall, or a win, before moving on. */
@@ -36,7 +38,6 @@ const MAX_TICKS_PER_FRAME = 6;
 const MAX_TICKS_ONLINE = 30;
 /** Ticks per frame while skipping to the results. */
 const SKIP_TICKS = 400;
-const map = coralIslands;
 const IDLE_INPUT = idleInput();
 const VICTORY_INPUT = { ...idleInput(), steerX: 0.3, steerY: 0.12 };
 
@@ -54,6 +55,8 @@ const boardPanel = byId('board');
 const boardBody = byId<HTMLTableSectionElement>('board-rows');
 const resultBody = byId<HTMLTableSectionElement>('result-rows');
 const skillInputs = [...document.querySelectorAll<HTMLInputElement>('input[name="skill"]')];
+const modeInputs = [...document.querySelectorAll<HTMLInputElement>('input[name="mode"]')];
+const placeInputs = fillPlaceCards(byId('practice-places'), 'place', 'radio');
 const coarse = matchMedia('(pointer: coarse)');
 const portraitPhone = matchMedia('(orientation: portrait) and (pointer: coarse)');
 document.body.classList.toggle('touch', coarse.matches);
@@ -62,12 +65,12 @@ const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-per
 stage.append(renderer.domElement);
 
 const scene = new Scene();
-const scenery = buildScenery(scene, map);
-const pickups = new PickupModels(scene, map);
+/** The place that is built right now. Its parts are replaced together. */
+let place = openPlace(PLACES[MAPS.find((m) => m === saved.place) ?? MAPS[0]]);
 const stormWall = new StormWall(scene);
 const effects = new Effects(scene, COMBAT.maxBullets);
-const fleet = new Fleet(scene, map, effects);
-const chase = new ChaseCamera(map);
+const fleet = new Fleet(scene, effects);
+const chase = new ChaseCamera(place.map);
 const hud = new Hud();
 const sound = new Sound();
 
@@ -78,6 +81,9 @@ let link: RoomLink | null = null;
 let titleWorld = newTitleWorld();
 let round = 0;
 let skill: BotSkill = Object.hasOwn(BOT_SKILL, saved.skill) ? saved.skill : 'normal';
+let mode: ModeName = MODES.find((m) => m === saved.mode) ?? 'solo';
+/** The world that is on screen. */
+let shown: World | null = null;
 /** The plane the camera follows. */
 let subject = 0;
 /** Seconds since the followed plane went down. */
@@ -98,8 +104,22 @@ const viewOf = (id: number) => fleet.view(id);
 const nameOf = (id: number): string => (id === playerId() ? 'You' : world().fighters[id]!.name);
 const controls = new Controls(stage, player, pause);
 
+function openPlace(map: MapData): { map: MapData; scenery: Scenery; pickups: PickupModels } {
+  return { map, scenery: buildScenery(scene, map), pickups: new PickupModels(scene, map) };
+}
+
+/** Builds another place, if it is not the one that is there. Call before entering a world in it. */
+function goTo(map: MapData): boolean {
+  if (place.map === map) return false;
+  place.scenery.dispose();
+  place.pickups.dispose();
+  place = openPlace(map);
+  chase.map = map;
+  return true;
+}
+
 function newTitleWorld(): World {
-  return createWorld(map, Date.now(), BOT_NAMES.map((name) => ({ name, bot: 'normal' as const })));
+  return createWorld(place.map, Date.now(), BOT_NAMES.map((name) => ({ name, bot: 'normal' as const })));
 }
 
 function setScreen(next: Screen): void {
@@ -122,8 +142,9 @@ function enterWorld(): void {
   autoFireResting = false;
   outsideFor = 0;
   killedBy = null;
+  shown = world();
   effects.clear();
-  fleet.reset(world());
+  fleet.reset(shown);
   hud.clearFeed();
   chase.snap(world().fighters[subject]!);
 }
@@ -131,12 +152,15 @@ function enterWorld(): void {
 // Playing online
 
 const online = new Online({
-  onRoom: () => {
-    dropRound();
-    setScreen('lobby');
+  onRoom: ({ settings }) => {
+    dropRound(PLACES[settings.map]);
+    showTitleScene(PLACES[settings.map]);
+    if (screen !== 'lobby') setScreen('lobby');
   },
   onRound: (start: RoundInfo) => {
-    if (link instanceof OnlineLink) link.begin(start);
+    const map = PLACES[start.map];
+    goTo(map);
+    if (link instanceof OnlineLink && link.room.map === map) link.begin(start);
     else link = new OnlineLink(start, map, (bytes) => online.send(bytes));
     enterRound();
   },
@@ -159,11 +183,27 @@ function openFriends(): void {
   online.focus();
 }
 
-/** With a name already chosen, one press is enough. */
 function openFind(): void {
   setScreen('find');
-  if (online.hasName) online.find();
-  else online.focus();
+  if (!online.hasName) online.focus();
+}
+
+/** The chosen place shows behind the choices. */
+function openPractice(): void {
+  setScreen('practice');
+  showTitleScene(practicePlace());
+  showChoices();
+}
+
+const practicePlace = (): MapData => PLACES[MAPS.find((m) => m === saved.place) ?? MAPS[0]];
+
+/** Has bots fight over a place behind the menus. Does nothing if they already do. */
+function showTitleScene(map: MapData): void {
+  const moved = goTo(map);
+  if (!moved && titleWorld.map === map && world() === shown) return;
+  titleWorld = newTitleWorld();
+  enterWorld();
+  resize();
 }
 
 function findAnother(): void {
@@ -173,17 +213,20 @@ function findAnother(): void {
 }
 
 /** Stops the current round, if any, and brings back the title scene. */
-function dropRound(): void {
+function dropRound(map = practicePlace()): void {
   if (!link) return;
   link = null;
   controls.stop();
   showBoard(false);
-  titleWorld = newTitleWorld();
-  enterWorld();
+  showTitleScene(map);
 }
 
 function startPractice(): void {
-  link = openPractice(map, Date.now(), 'You', BOT_NAMES.map((name) => ({ name, bot: skill })));
+  goTo(practicePlace());
+  const teams = mode === 'teams';
+  // The player and the first three bots against the rest
+  const bots = BOT_NAMES.map((name, i) => ({ name, bot: skill, ...(teams ? { team: i < TEAM_SIZE - 1 ? 0 : 1 } : {}) }));
+  link = practiceRoom(place.map, Date.now(), { name: 'You', ...(teams ? { team: 0 } : {}) }, bots);
   enterRound();
 }
 
@@ -230,7 +273,6 @@ function leave(): void {
 function toTitle(): void {
   document.body.classList.remove('returning');
   dropRound();
-  showBest();
   setScreen('title');
 }
 
@@ -248,19 +290,28 @@ async function goFullscreen(): Promise<void> {
 
 function watchFrom(killer: number | null): void {
   const me = player();
-  byId('out-title').textContent = `You finished ${ordinal(me.place)}`;
-  byId('out-how').textContent = killer === null ? 'You are out of this round.' : `${nameOf(killer)} got you.`;
+  byId('out-title').textContent = world().teams ? 'You are down' : `You finished ${ordinal(me.place)}`;
+  const hope = world().teams ? ' If your team wins, so do you.' : '';
+  byId('out-how').textContent = (killer === null ? 'You are out of this round.' : `${nameOf(killer)} got you.`) + hope;
   controls.stop();
   setScreen('watching');
-  const choice = killer !== null && world().fighters[killer]!.alive ? killer : nextFlying(playerId(), 1);
+  const choice = killer !== null && mayWatch(killer) ? killer : nextFlying(playerId(), 1);
   if (choice !== null) follow(choice);
+}
+
+/** In teams, players watch only their own side for as long as anyone on it is flying. */
+function mayWatch(id: number): boolean {
+  const { fighters, teams } = world();
+  if (!fighters[id]!.alive) return false;
+  const me = teams ? fighters[playerId()] : undefined;
+  return !me || fighters[id]!.team === me.team || !fighters.some((f) => f.alive && f.team === me.team);
 }
 
 function nextFlying(from: number, step: 1 | -1): number | null {
   const { fighters } = world();
   for (let i = 1; i <= fighters.length; i++) {
     const f = fighters[(from + step * i + fighters.length * i) % fighters.length]!;
-    if (f.alive) return f.id;
+    if (mayWatch(f.id)) return f.id;
   }
   return null;
 }
@@ -289,8 +340,7 @@ function showResults(): void {
   const w = world();
   const me = w.fighters[playerId()];
   const winners = w.fighters.filter((f) => f.place === 1);
-  const title = !me ? `${winners[0]?.name ?? 'Nobody'} wins` : me.place !== 1 ? `You finished ${ordinal(me.place)}` : winners.length > 1 ? 'Shared win!' : 'You win!';
-  byId('result-title').textContent = title;
+  byId('result-title').textContent = resultTitle(w, me, winners);
   byId('result-score').textContent = me ? scoreText(me.score) : 'You fly in the next round.';
   byId('to-menu').textContent = !link!.online ? 'Menu' : online.room?.open ? 'Leave match' : 'Leave room';
   byId('to-room').hidden = !link!.online || !online.isHost;
@@ -299,14 +349,23 @@ function showResults(): void {
   showBoard(false);
   setScreen('results');
   if (!link!.online) nextButton.focus();
-  if (winners[0]?.alive && subject !== winners[0].id) follow(winners[0].id);
+  const last = winners.find((f) => f.alive);
+  if (last && !winners.some((f) => f.alive && f.id === subject)) follow(last.id);
+}
+
+function resultTitle({ teams }: World, me: Fighter | undefined, winners: Fighter[]): string {
+  const shared = teams ? new Set(winners.map((f) => f.team)).size > 1 : winners.length > 1;
+  if (!me) return shared ? 'Shared win' : `${(teams ? TEAM_NAMES[winners[0]!.team] : winners[0]?.name) ?? 'Nobody'} wins`;
+  if (me.place === 1) return shared ? 'Shared win!' : teams ? 'Your team wins!' : 'You win!';
+  return teams ? 'Your team lost' : `You finished ${ordinal(me.place)}`;
 }
 
 /** Personal bests are for practice, where nobody can help. */
 function scoreText(score: number): string {
   if (link!.online) return `${score} points.`;
-  if (offerScore(map.id, skill, score)) return `${score} points. New personal best!`;
-  const best = bestScore(map.id, skill);
+  const key = bestKey(place.map.id, mode, skill);
+  if (offerScore(key, score)) return `${score} points. New personal best!`;
+  const best = bestScore(key);
   return `${score} points.${best ? ` Your best is ${best}.` : ''}`;
 }
 
@@ -318,10 +377,14 @@ function showBoard(open: boolean): void {
 
 // Menu
 
-function showBest(): void {
+/** Shows what is chosen for practice, and the best score with those choices. */
+function showChoices(): void {
+  const { id } = practicePlace();
+  for (const input of placeInputs) input.checked = input.value === id;
+  for (const input of modeInputs) input.checked = input.value === mode;
   for (const input of skillInputs) input.checked = input.value === skill;
-  const best = bestScore(map.id, skill);
-  byId('best').textContent = best ? `Your best against ${skill} bots: ${best}` : '';
+  const best = bestScore(bestKey(id, mode, skill));
+  byId('best').textContent = best ? `Your best here: ${best}` : '';
 }
 
 function showSound(): void {
@@ -338,10 +401,26 @@ for (const input of skillInputs) {
   input.addEventListener('change', () => {
     skill = input.value as BotSkill;
     save({ skill });
-    showBest();
+    showChoices();
   });
 }
-playButton.addEventListener('click', () => (screen === 'paused' ? resume() : startPractice()));
+for (const input of modeInputs) {
+  input.addEventListener('change', () => {
+    mode = input.value as ModeName;
+    save({ mode });
+    showChoices();
+  });
+}
+for (const input of placeInputs) {
+  input.addEventListener('change', () => {
+    save({ place: input.value });
+    showChoices();
+    showTitleScene(practicePlace());
+  });
+}
+playButton.addEventListener('click', () => (screen === 'paused' ? resume() : openPractice()));
+byId('start-practice').addEventListener('click', startPractice);
+byId('practice-back').addEventListener('click', toTitle);
 leaveButton.addEventListener('click', leave);
 soundButton.addEventListener('click', toggleSound);
 nextButton.addEventListener('click', () => {
@@ -373,6 +452,7 @@ for (const type of ['pointerdown', 'pointerup', 'keydown']) addEventListener(typ
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'Escape' && (screen === 'friends' || screen === 'find')) leave();
+  if (e.code === 'Escape' && screen === 'practice') toTitle();
   if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
   if (e.code === 'KeyM' && !e.repeat) toggleSound();
   if (e.code === 'Escape') pause();
@@ -533,7 +613,7 @@ function showEvent(e: GameEvent): void {
   if (e.type === 'hit') effects.hit(e.x, e.y, e.z);
   else if (e.type === 'splash') effects.splash(e.x, e.y, e.z, e.water);
   else if (e.type === 'pickup') {
-    const spot = map.pickups[e.spot]!;
+    const spot = place.map.pickups[e.spot]!;
     effects.collect(spot.x, spot.y, spot.z, PICKUP_COLOURS[e.kind]);
   }
 }
@@ -610,10 +690,11 @@ function draw(alpha: number, dt: number, time: number): void {
   } else {
     chase.watch(view, dt);
   }
-  effects.update(dt, w.bullets, subject, alpha, chase.camera.position);
-  pickups.update(w, time);
+  const team = link && w.teams ? followed.team : null;
+  effects.update(dt, w.bullets, (id) => id === subject || w.fighters[id]!.team === team, alpha, chase.camera.position);
+  place.pickups.update(w, time);
   stormWall.update(w, time);
-  scenery.update(time, chase.camera.position);
+  place.scenery.update(time, chase.camera.position);
   renderer.render(scene, chase.camera);
 }
 
@@ -675,7 +756,6 @@ const onlineDebug = ({ health }: OnlineLink): string =>
   `others ${Math.round(health.viewDelay * DT * 1000)} ms ago\ncorrection ${health.correction.toFixed(1)} m`;
 
 setScreen('title');
-showBest();
 showSound();
 enterWorld();
 resize();
@@ -691,5 +771,5 @@ if (invited) {
 
 if (import.meta.env.DEV) {
   // For browser checks in development only. Left out of the real build.
-  Object.assign(window, { airStriker: { world, link: () => link, room: () => link?.room, controls, renderer, tick, draw, drawHud, sound } });
+  Object.assign(window, { airStriker: { place: () => place, goTo, chase, scene, frame, world, link: () => link, room: () => link?.room, controls, renderer, tick, draw, drawHud, sound } });
 }

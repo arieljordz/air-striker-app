@@ -98,12 +98,23 @@ export const BOT = {
   seekRepairBelow: 60,
   huntSeconds: [8, 14],
   breakSeconds: [1.8, 3.2],
+  coverSeconds: [3, 6],
   /** Chance per decision to break away while being hit. */
   dodgeChance: 0.35,
+  /** Chance to head for cover when breaking away or with nobody in sight, and how far it may be. */
+  coverChance: 0.7,
+  coverWithin: 900,
+  /** Seconds a bot keeps chasing a plane it can no longer see. */
+  memory: 2.5,
   fireCone: 0.055,
   boostBeyond: 480,
-  lookahead: [0.4, 0.9, 1.5, 2.1],
+  lookahead: [0.25, 0.5, 0.8, 1.1, 1.5, 2.1],
+  /** Seconds before a plane answers the stick, when working out where a turn leads. */
+  stickDelay: 0.15,
+  /** With less time than this before a canyon wall, a bot climbs instead of turning along it. */
+  turnTime: 1.5,
   groundMargin: 20,
+  sideMargin: 16,
   obstacleMargin: 13,
   edgeMargin: 160,
   /** Distance kept from the storm wall, as a share of the safe radius when that is smaller. */
@@ -158,4 +169,8 @@ export const SCORE = {
   assistSeconds: 8,
   leaderBonus: 50,
   places: [500, 250, 100],
+  teamWin: 300,
 } as const;
+
+/** The most planes in one of the two teams. */
+export const TEAM_SIZE = 4;

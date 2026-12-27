@@ -87,7 +87,22 @@ Development-only type packages (`@types/node`, `@types/three`, `@types/ws`, `@ty
 | 63 | Returning after a page reload | Works in the same tab, because the secret key is kept for that tab only |
 | 64 | The same player in two tabs | The newest one gets the seat, and the other says so |
 | 65 | Breaking the rules, such as damaged messages | The player is removed and the seat is not kept |
-| 66 | Choosing modes and places in Find match | The server groups by both already. The choice appears in Phase 6, when there is more than one |
+| 66 | Choosing modes and places in Find match | Tick any places, or "Any place", and pick free for all, two teams or either. Searching starts when the player presses the button, not when the screen opens |
+
+**Added while building Phase 6**
+
+| # | Point | Choice |
+|---|---|---|
+| 67 | Where are practice choices made? | On a screen of their own, with place cards, mode and bot skill. They no longer fit on the title screen |
+| 68 | Personal bests | Kept apart for each place, mode and bot skill. Earlier Coral Islands bests stay |
+| 69 | Points for winning as a team | 300 for each player on the winning team, including those already shot down |
+| 70 | Places in team mode | The winning team is 1st and the other 2nd, decided when the round ends |
+| 71 | Telling teams apart without colour | Red planes have wing stripes and blue planes have discs. Teammates have round markers, enemies have triangles |
+| 72 | Shots and teammates | Bullets pass through teammates, so nobody can block or hurt their own side |
+| 73 | Spectating in team mode | Only teammates while any of them flies, then everyone |
+| 74 | Uneven teams | The server moves the newest player when Find match teams are uneven. Private rooms allow up to 4 on each side, and bots fill the rest |
+| 75 | Canyon walls near the edge of the arena | The canyons close gently before the edge, because the automatic turn back steered planes into the walls |
+| 76 | Card pictures | Small pictures taken from the game itself, about 35 KB for all four |
 
 ## Rounds and storm
 

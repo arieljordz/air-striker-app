@@ -2,6 +2,7 @@
   --cream: #fff4dc;
   --coral: #ff5a4d;
   --ink: #0d2c40;
+  --edge: 0 0 2px rgb(13 44 64 / 0.95), 0 1px 4px rgb(13 44 64 / 0.85), 0 0 12px rgb(13 44 64 / 0.45);
   --left: max(20px, env(safe-area-inset-left));
   --right: max(20px, env(safe-area-inset-right));
   --bottom: max(18px, env(safe-area-inset-bottom));
@@ -65,14 +66,30 @@ button:focus-visible {
   gap: clamp(12px, 3vh, 26px);
   padding: var(--top) var(--right) calc(var(--bottom) + 3vh) max(6vw, var(--left));
   background: linear-gradient(75deg, rgb(8 45 72 / 0.72), rgb(8 45 72 / 0) 62%);
+  text-shadow: var(--edge);
+}
+
+.sheet button,
+.sheet input,
+.sheet label span {
+  text-shadow: none;
+}
+
+/* These fill the whole width */
+#practice,
+#find,
+#lobby {
+  background: linear-gradient(75deg, rgb(8 45 72 / 0.78), rgb(8 45 72 / 0.38));
 }
 
 [data-screen='flying'] #menu,
 [data-screen='watching'] #menu,
 [data-screen='results'] #menu,
+[data-screen='practice'] #menu,
 [data-screen='find'] #menu,
 [data-screen='friends'] #menu,
 [data-screen='lobby'] #menu,
+[data-screen='practice'] #hud,
 [data-screen='find'] #hud,
 [data-screen='friends'] #hud,
 [data-screen='lobby'] #hud,
@@ -169,10 +186,98 @@ h1 {
 }
 
 #best:empty,
-body:not([data-screen='paused']) #leave,
-[data-screen='paused'] #skill,
-[data-screen='paused'] #best {
+body:not([data-screen='paused']) #leave {
   display: none;
+}
+
+.choice .hidden-label,
+.places input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Place cards */
+
+.places {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(8px, 1.4vw, 18px);
+  width: min(100%, 980px);
+}
+
+.place {
+  position: relative;
+  display: flex;
+}
+
+.place > span {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 6px 10px;
+  border-radius: 14px;
+  background: rgb(13 44 64 / 0.72);
+  cursor: pointer;
+}
+
+.place img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 9px;
+  background: rgb(13 44 64 / 0.6);
+  pointer-events: none;
+}
+
+.place b {
+  margin: 5px 6px 0;
+  font-size: clamp(14px, 1.5vw, 18px);
+}
+
+.place small {
+  margin: 0 6px;
+  font-size: clamp(11.5px, 1.15vw, 14px);
+  line-height: 1.3;
+}
+
+.place input:checked + span {
+  color: var(--ink);
+  background: var(--cream);
+}
+
+.place input:focus-visible + span {
+  outline: 4px solid #fff;
+  outline-offset: 3px;
+}
+
+.place input:disabled + span {
+  cursor: default;
+}
+
+.place input:disabled:not(:checked) + span {
+  opacity: 0.55;
+}
+
+.places.small {
+  gap: 8px;
+}
+
+.places.small b {
+  margin: 3px 2px 0;
+  font-size: 13px;
+  line-height: 1.15;
+}
+
+.places.small small {
+  display: none;
+}
+
+@media (max-width: 599px) {
+  .places:not(.small) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 #menu ul {
@@ -199,9 +304,10 @@ body:not(.touch) .touch-help {
 
 /* In flight */
 
+/* Readable over snow and pale sky too */
 #hud {
   pointer-events: none;
-  text-shadow: 0 1px 3px rgb(13 44 64 / 0.75);
+  text-shadow: var(--edge);
 }
 
 #hud button {
@@ -427,6 +533,24 @@ body:not(.touch) .touch-help {
   background: var(--foe);
 }
 
+/* Teammates are round, so colour is not the only difference */
+.foe.friend::before,
+.foe.friend::after {
+  clip-path: circle(50%);
+}
+
+.foe.friend::before {
+  width: 15px;
+  height: 15px;
+  background: #fff;
+}
+
+.foe.friend::after {
+  width: 10px;
+  height: 10px;
+  margin-top: 0;
+}
+
 .foe.leader::before {
   background: #ffd24a;
 }
@@ -596,6 +720,11 @@ td:nth-child(2)::before {
   margin-right: 0.5em;
   border-radius: 50%;
   background: var(--plane);
+}
+
+tr.team {
+  font-weight: 800;
+  background: rgb(255 244 220 / 0.14);
 }
 
 tr.me {
@@ -780,6 +909,7 @@ body:not(.touch) #board-button {
   font-size: 18px;
 }
 
+body:not([data-screen='practice']) #practice,
 body:not([data-screen='find']) #find,
 body:not([data-screen='friends']) #friends,
 body:not([data-screen='lobby']) #lobby,
@@ -854,6 +984,7 @@ input[type='text']:focus-visible {
 }
 
 .columns {
+  width: min(100%, 1180px);
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -866,13 +997,49 @@ input[type='text']:focus-visible {
 }
 
 #lobby-players {
-  columns: 2;
-  padding-left: 1.4em;
+  display: flex;
+  gap: 24px;
   font-weight: 700;
   line-height: 1.5;
 }
 
-@media (max-height: 480px) and (min-width: 600px) {
+#lobby-players ol {
+  flex: 1;
+  padding-left: 1.4em;
+}
+
+#lobby-players > ol {
+  columns: 2;
+}
+
+#lobby-players section {
+  flex: 1;
+  min-width: 0;
+}
+
+#lobby-players h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  font-size: 18px;
+}
+
+#lobby-players h3::before {
+  content: '';
+  width: 0.8em;
+  height: 0.8em;
+  border-radius: 50%;
+  background: var(--plane);
+}
+
+#lobby-players h3 button {
+  min-height: 40px;
+  padding: 6px 16px;
+  font-size: 15px;
+}
+
+@media (min-width: 1000px), (max-height: 480px) and (min-width: 600px) {
   .columns {
     flex-wrap: nowrap;
     gap: 20px;
@@ -915,5 +1082,17 @@ input[type='text']:focus-visible {
 @media (max-height: 480px) {
   #menu .main {
     padding-inline: 24px;
+  }
+}
+
+/* Everything on one screen on a phone held sideways */
+@media (max-height: 480px) and (min-width: 600px) {
+  .places:not(.small) {
+    width: min(100%, 620px);
+  }
+
+  .places:not(.small) small {
+    font-size: 11.5px;
+    line-height: 1.2;
   }
 }

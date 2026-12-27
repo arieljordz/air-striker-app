@@ -13,6 +13,8 @@ export interface Entrant {
   name: string;
   /** Leave out for a human. */
   bot?: BotSkill;
+  /** 0 or 1 when playing in two teams. Leave out for everyone when not. */
+  team?: number;
 }
 
 /** `shift` moves everyone round the starting circle, so players do not always begin in the same place. */
@@ -24,8 +26,10 @@ export function createWorld(
   pace: StormPace = 'normal',
 ): World {
   const rng = createRng(seed);
+  const teams = entrants[0]?.team !== undefined;
   const world: World = {
     map,
+    teams,
     rng,
     tick: 0,
     fighters: [],
@@ -38,12 +42,17 @@ export function createWorld(
     over: false,
     events: [],
   };
-  world.fighters = entrants.map(({ name, bot }, id): Fighter => {
-    const plane = createPlane(map.spawns[(id + shift) % map.spawns.length]!);
+  // Teams start on opposite sides
+  const placed = [0, Math.floor(map.spawns.length / 2)];
+  world.fighters = entrants.map(({ name, bot, team: chosen }, id): Fighter => {
+    const team = chosen ?? id;
+    const spot = teams ? placed[team]!++ : id;
+    const plane = createPlane(map.spawns[(spot + shift) % map.spawns.length]!);
     return {
       ...plane,
       id,
       name,
+      team,
       bot: bot ? createBrain(bot, world) : null,
       touch: false,
       health: COMBAT.health,

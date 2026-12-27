@@ -1,5 +1,5 @@
 import { GROUND } from './const';
-import type { LandFeature, MapData, Obstacle } from './maps/types';
+import type { Cut, Ground, LandFeature, MapData, Obstacle } from './maps/types';
 import { clamp, lerp, smoothstep } from './math';
 import { hash2 } from './rng';
 
@@ -18,9 +18,19 @@ const CELL = 64;
 /** Obstacles are also listed in cells this far away, so tests may use a ball up to this size. */
 const OBSTACLE_REACH = 20;
 
+/** One straight piece of a cut. */
+interface Trench {
+  cut: Cut;
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+}
+
 /** What stands in one square of the map. Most squares are open sea. */
 interface Cell {
   land: LandFeature[];
+  trenches: Trench[];
   obstacles: Obstacle[];
   /** Nothing in this square is higher than this. */
   top: number;
@@ -39,8 +49,32 @@ let recent: Index | undefined;
 const riseAt = (f: LandFeature, distance: number): number =>
   Math.pow(smoothstep(1 - distance / f.radius), f.sharpness);
 
+const trenchesOf = ({ ground }: MapData): Trench[] =>
+  (ground?.cuts ?? []).flatMap((cut) =>
+    cut.path.slice(0, Math.max(1, cut.path.length - 1)).map(([ax, az], i) => {
+      const [bx, bz] = cut.path[i + 1] ?? [ax, az];
+      return { cut, ax, az, bx, bz };
+    }),
+  );
+
+function distanceTo(t: Trench, x: number, z: number): number {
+  const dx = t.bx - t.ax;
+  const dz = t.bz - t.az;
+  const long = dx * dx + dz * dz;
+  const along = long ? clamp(((x - t.ax) * dx + (z - t.az) * dz) / long, 0, 1) : 0;
+  return Math.hypot(x - t.ax - dx * along, z - t.az - dz * along);
+}
+
+/** Height of the cut ground at a distance from the middle of a trench, and from the middle of the map. */
+function cutAt({ width, bank, floor }: Cut, { height, closes }: Ground, distance: number, out: number): number {
+  const low = closes ? lerp(floor, height, smoothstep((out - closes[0]) / (closes[1] - closes[0]))) : floor;
+  return lerp(low, height, smoothstep((distance - width / 2) / bank));
+}
+
 function buildIndex(map: MapData): Index {
   const half = Math.ceil((map.radius + 400) / CELL);
+  const trenches = trenchesOf(map);
+  const level = map.ground?.height ?? map.seaLevel;
   const cells: Cell[] = [];
   for (let j = -half; j < half; j++) {
     for (let i = -half; i < half; i++) {
@@ -52,11 +86,19 @@ function buildIndex(map: MapData): Index {
         return away(o) < size + OBSTACLE_REACH;
       });
       const heights = land.map((f) => map.seabed + (f.height - map.seabed + f.roughness) * riseAt(f, away(f)));
-      cells.push({ land, obstacles, top: Math.max(map.seaLevel, ...heights) });
+      const middle = (t: Trench): number => distanceTo(t, (i + 0.5) * CELL, (j + 0.5) * CELL);
+      const corner = CELL * Math.SQRT1_2;
+      const near = trenches.filter((t) => middle(t) < t.cut.width / 2 + t.cut.bank + t.cut.wobble + corner);
+      const out = Math.hypot((i + 0.5) * CELL, (j + 0.5) * CELL) + corner;
+      const rims = near.map((t) => cutAt(t.cut, map.ground!, middle(t) + corner + t.cut.wobble, out));
+      cells.push({ land, trenches: near, obstacles, top: Math.max(map.seaLevel, Math.min(level, ...rims), ...heights) });
     }
   }
-  return { map, half, cells, open: { land: [], obstacles: [], top: map.seaLevel } };
+  return { map, half, cells, open: { land: [], trenches: [], obstacles: [], top: Math.max(map.seaLevel, level) } };
 }
+
+/** Sorts a map into squares ahead of time, so the first tick on it is not slow. */
+export const prepareTerrain = (map: MapData): void => void cellAt(map, 0, 0);
 
 function cellAt(map: MapData, x: number, z: number): Cell {
   let index = recent;
@@ -76,8 +118,17 @@ export const isAboveLand = (map: MapData, x: number, y: number, z: number): bool
 
 /** Land height including the seabed. Drawing and collision both use this. */
 export function landHeight(map: MapData, x: number, z: number): number {
+  const cell = cellAt(map, x, z);
   let best = map.seabed;
-  for (const f of cellAt(map, x, z).land) {
+  if (map.ground) {
+    best = map.ground.height;
+    const out = cell.trenches.length && map.ground.closes ? Math.hypot(x, z) : 0;
+    for (const t of cell.trenches) {
+      const wander = t.cut.wobble ? noise(x / 85, z / 85, map.seed + 7) * t.cut.wobble : 0;
+      best = Math.min(best, cutAt(t.cut, map.ground, distanceTo(t, x, z) + wander, out));
+    }
+  }
+  for (const f of cell.land) {
     const dx = x - f.x;
     const dz = z - f.z;
     const d2 = dx * dx + dz * dz;
@@ -88,6 +139,38 @@ export function landHeight(map: MapData, x: number, z: number): number {
     best = Math.max(best, map.seabed + (f.height - map.seabed) * rise + bumps);
   }
   return best;
+}
+
+/** True when nothing but level ground or sea reaches into this square. */
+export function isLevel(map: MapData, x: number, z: number, size: number): boolean {
+  for (let j = z + 1; j < z + size + CELL; j += CELL) {
+    for (let i = x + 1; i < x + size + CELL; i += CELL) {
+      const { land, trenches } = cellAt(map, Math.min(i, x + size), Math.min(j, z + size));
+      if (land.length || trenches.length) return false;
+    }
+  }
+  return true;
+}
+
+/** True when this spot is deep enough in a thick cloud to be hidden. */
+export function inCloud({ cloudBanks }: MapData, x: number, y: number, z: number): boolean {
+  for (const c of cloudBanks) {
+    if (((x - c.x) ** 2 + (z - c.z) ** 2) / c.radius ** 2 + ((y - c.y) / c.height) ** 2 < 0.85) return true;
+  }
+  return false;
+}
+
+/** True when neither land nor obstacles stand between two spots. */
+export function clearView(map: MapData, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): boolean {
+  const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 20);
+  for (let i = 1; i < steps; i++) {
+    const x = lerp(a.x, b.x, i / steps);
+    const y = lerp(a.y, b.y, i / steps);
+    const z = lerp(a.z, b.z, i / steps);
+    if (hitsObstacle(map, x, y, z, 1)) return false;
+    if (!isAboveLand(map, x, y, z) && y < surfaceHeight(map, x, z)) return false;
+  }
+  return true;
 }
 
 /** Height of whatever a plane would meet first: land or sea. */

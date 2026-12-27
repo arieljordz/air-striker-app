@@ -116,7 +116,8 @@ export class Effects {
     }
   }
 
-  update(dt: number, bullets: readonly Bullet[], player: number, alpha: number, camera: Vector3): void {
+  /** `ours` tells which planes' shots are drawn in the friendly colour. */
+  update(dt: number, bullets: readonly Bullet[], ours: (owner: number) => boolean, alpha: number, camera: Vector3): void {
     this.camera.copy(camera);
     const { data: d, spot, puffs, tracers } = this;
     let shown = 0;
@@ -158,7 +159,7 @@ export class Effects {
       spot.lookAt(spot.position.x + b.vx, spot.position.y + b.vy, spot.position.z + b.vz);
       spot.updateMatrix();
       tracers.setMatrixAt(shown, spot.matrix);
-      tracers.setColorAt(shown, b.owner === player ? this.mine : this.theirs);
+      tracers.setColorAt(shown, ours(b.owner) ? this.mine : this.theirs);
       shown++;
     }
     tracers.count = shown;

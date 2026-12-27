@@ -1,6 +1,6 @@
 /** Everything the page and the server must agree on. Change PROTOCOL whenever a message changes. */
 
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export const SOCKET_PATH = '/play';
 export const SEATS = 8;
 export const NAME_LENGTH = 14;
@@ -19,8 +19,8 @@ export const MAX_MESSAGE = 512;
 
 export const SKILLS = ['easy', 'normal', 'hard'] as const;
 export const PACES = ['slow', 'normal', 'fast'] as const;
-export const MAPS = ['coral-islands'] as const;
-export const MODES = ['solo'] as const;
+export const MAPS = ['coral-islands', 'red-canyon', 'frost-peaks', 'neon-harbor'] as const;
+export const MODES = ['solo', 'teams'] as const;
 
 export type MapName = (typeof MAPS)[number];
 export type ModeName = (typeof MODES)[number];
@@ -29,12 +29,14 @@ export type ModeName = (typeof MODES)[number];
 export const MOVED = 4001;
 
 export interface RoomSettings {
-  map: (typeof MAPS)[number];
+  map: MapName;
+  /** `solo` is a free for all, `teams` is four against four. */
+  mode: ModeName;
   skill: (typeof SKILLS)[number];
   pace: (typeof PACES)[number];
 }
 
-export const DEFAULT_SETTINGS: RoomSettings = { map: 'coral-islands', skill: 'normal', pace: 'normal' };
+export const DEFAULT_SETTINGS: RoomSettings = { map: 'coral-islands', mode: 'solo', skill: 'normal', pace: 'normal' };
 
 export type ClientMessage =
   /** The key from an earlier welcome asks for the same seat back. */
@@ -43,6 +45,8 @@ export type ClientMessage =
   | { t: 'create'; settings: RoomSettings }
   | { t: 'join'; code: string }
   | { t: 'set'; settings: RoomSettings }
+  /** Changes this player's side, in the room screen. */
+  | { t: 'team'; team: number }
   | { t: 'start' }
   | { t: 'lobby' }
   | { t: 'leave' };
@@ -55,7 +59,7 @@ export interface RoomInfo {
   code: string;
   you: number;
   host: number;
-  members: { id: number; name: string; away: boolean }[];
+  members: { id: number; name: string; away: boolean; team: number }[];
   settings: RoomSettings;
   playing: boolean;
 }
@@ -69,7 +73,8 @@ export interface RoundInfo {
   map: RoomSettings['map'];
   pace: RoomSettings['pace'];
   shift: number;
-  planes: { name: string; bot: boolean }[];
+  /** `team` is there only when playing in teams. */
+  planes: { name: string; bot: boolean; team?: number }[];
 }
 
 export type ServerMessage =
@@ -89,14 +94,14 @@ const oneOf = <T extends string>(list: readonly T[], value: unknown): value is T
 
 function readSettings(value: unknown): RoomSettings | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { map, skill, pace } = value as Record<string, unknown>;
-  return oneOf(MAPS, map) && oneOf(SKILLS, skill) && oneOf(PACES, pace) ? { map, skill, pace } : null;
+  const { map, mode, skill, pace } = value as Record<string, unknown>;
+  return oneOf(MAPS, map) && oneOf(MODES, mode) && oneOf(SKILLS, skill) && oneOf(PACES, pace) ? { map, mode, skill, pace } : null;
 }
 
-/** A list of known choices without repeats, or null if it is empty or anything in it is unknown. */
+/** A list of known choices, or null if it is empty, repeats itself or has anything unknown in it. */
 function readChoices<T extends string>(list: readonly T[], value: unknown): T[] | null {
   if (!Array.isArray(value) || !value.length || value.length > list.length) return null;
-  return value.every((v) => oneOf(list, v)) ? [...new Set(value as T[])] : null;
+  return value.every((v) => oneOf(list, v)) && new Set(value).size === value.length ? (value as T[]) : null;
 }
 
 const KEY = /^[\w-]{22}$/;
@@ -132,6 +137,8 @@ export function readClientMessage(text: string): ClientMessage | null {
       const settings = readSettings(m.settings);
       return settings && { t: m.t, settings };
     }
+    case 'team':
+      return m.team === 0 || m.team === 1 ? { t: 'team', team: m.team } : null;
     case 'join': {
       const code = readCode(m.code);
       return code ? { t: 'join', code } : null;

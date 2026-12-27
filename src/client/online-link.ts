@@ -92,7 +92,7 @@ export class OnlineLink implements RoomLink {
   /** Called for the first round and each one after it. */
   begin(start: RoundInfo): void {
     const { room } = this;
-    room.entrants = start.planes.map(({ name, bot }) => (bot ? { name, bot: 'normal' } : { name }));
+    room.entrants = start.planes.map(({ name, bot, team }) => ({ name, team, bot: bot ? 'normal' : undefined }));
     room.world = createWorld(this.map, 0, room.entrants, start.shift, start.pace);
     room.pace = start.pace;
     const early = start.phase === 'countdown';

@@ -25,7 +25,7 @@ export class ChaseCamera {
   private readonly gaze = new Vector3();
   private readonly point = new Vector3();
 
-  constructor(private readonly map: MapData) {}
+  constructor(public map: MapData) {}
 
   snap(p: PlaneView): void {
     this.yaw = p.yaw;

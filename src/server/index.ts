@@ -1,4 +1,6 @@
 import { createServer } from 'node:http';
+import { PLACES } from '../sim/maps';
+import { prepareTerrain } from '../sim/terrain';
 import { GameServer } from './game-server';
 
 /** The online server. The page itself is hosted separately, so this only answers /healthz and players. */
@@ -12,6 +14,9 @@ const origins = (process.env.ALLOWED_ORIGIN ?? '')
   .filter(Boolean);
 /** Render allows 30 s between the warning and the end. */
 const PATIENCE = 25_000;
+
+// Done once now, so no round has to wait for it on a slow machine
+Object.values(PLACES).forEach(prepareTerrain);
 
 const http = createServer((req, res) => {
   const found = req.url?.split('?')[0] === '/healthz';

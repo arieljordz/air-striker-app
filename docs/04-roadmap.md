@@ -165,11 +165,25 @@ Deploying this early matters. The free tier's limits could change the design, an
 
 ## Phase 6: Places and teams
 
-- [ ] Red Canyon, Frost Peaks and Neon Harbor
-- [ ] Place cards and selection in all three ways to play
-- [ ] Cloud hiding rules
-- [ ] Team mode: markings, no friendly fire, shared win, limited spectating
-- [ ] Bots tuned for tight spaces
+**Status (27 December 2026):** built, waiting for approval. Not on Render yet, and tested in a phone-sized browser rather than on a real phone.
+
+| Measured on the development computer | Result |
+|---|---|
+| Bot crashes in 24 rounds of each mode | Neon Harbor 0, Frost Peaks 2 and 3, Red Canyon 2 and 2, of roughly 105 to 145 planes lost in each set |
+| Longest simulated round | Under 5 minutes in every place and mode |
+| Full practice rounds in the browser | All 8 combinations of place and mode reached the results |
+| Draw calls | 77 on Coral Islands, up to 149 elsewhere |
+| Switching places back and forth | Memory use stays level |
+| Building a place | 0.1 to 0.35 s |
+| 4 full rooms, one on each place, 32 connected players | Nobody dropped, slowest server step 5.4 ms, 3.6% of one processor, 75 MB |
+| Download, compressed | About 187 KB, plus 35 KB for the place pictures |
+
+- [x] Red Canyon, Frost Peaks and Neon Harbor
+- [x] Place cards and selection in all three ways to play
+- [x] Cloud hiding rules
+- [x] Team mode: markings, no friendly fire, shared win, limited spectating
+- [x] Bots tuned for tight spaces
+- [ ] Frame rate on a real phone, where the new places are heavier than Coral Islands
 
 Red Canyon is the hardest map for bots, so build it first.
 

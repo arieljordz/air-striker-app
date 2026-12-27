@@ -67,7 +67,10 @@ export const coralIslands: MapData = {
     { x: 80, z: 1050 },
   ],
   clouds: { count: 34, minHeight: 330, maxHeight: 620 },
-  trees: 620,
+  cover: [],
+  cloudBanks: [],
+  searchlights: [],
+  trees: { kind: 'palm', count: 620, lowest: 4, highest: 70 },
   look: {
     skyTop: 0x1f8fe0,
     skyHorizon: 0xc9efff,
