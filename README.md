@@ -1,6 +1,6 @@
 # Air Striker
 
-A 3D dogfight for up to 8 players that runs in the browser, on computers and phones. Bots fill the empty places. "Air Striker" is a working title.
+A 3D dogfight for up to 8 players that runs in the browser, on computers and phones. Bots fill the empty places.
 
 ## Run it
 

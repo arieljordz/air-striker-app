@@ -88,6 +88,8 @@ Render's free tier includes 5 GB a month, which JSON would use up in about 46 pl
 
 The name is fine for playing with friends. For a public launch a more distinctive name is safer, and easier to find in a search. This was a web search, not legal advice or a full trademark check. The [README](../README.md) says how to rename the game.
 
+**Decision:** the name stays "Air Striker".
+
 ## Not verified
 
 - Frame rate and download size: there is nothing to measure yet.

@@ -230,7 +230,7 @@ Red Canyon is the hardest map for bots, so build it first.
 
 **Only you can do these:**
 
-- [ ] Decide on the name before sharing the game publicly
+- [x] Decide on the name: it stays "Air Striker"
 - [ ] Create the Neon database, deploy both parts, and do the launch check in [Render deployment](05-render-deployment.md)
 - [ ] Try it on a real Android phone, an iPhone if possible, and an ordinary laptop
 - [ ] Play with two devices on different networks

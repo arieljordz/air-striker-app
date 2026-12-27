@@ -137,7 +137,6 @@ Do these in order, before sharing the address.
 6. Restart the server in Render during a private match. The banner should appear, and the score from step 4 should still be there afterwards.
 7. Make a backup and test it, as described below.
 8. Try the game on an Android phone and, if you can, an iPhone. Add it to the home screen.
-9. Decide on the name. See [Feasibility](01-feasibility.md#the-name).
 
 ## Backups
 

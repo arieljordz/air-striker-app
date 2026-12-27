@@ -128,6 +128,7 @@ Development-only type packages (`@types/node`, `@types/three`, `@types/ws`, `@ty
 | 89 | Backups | Made by hand with `npm run scores`, as a file on your computer. A restore only adds missing scores and never changes one |
 | 90 | Testing a restore | `npm run scores -- test` uses a separate table in the same database and removes it afterwards |
 | 91 | Testing the database code | PGlite, real Postgres that runs inside the tests. Development only, approved by you |
+| 92 | The name | **Decided by you:** it stays "Air Striker", knowing that other games use it |
 
 ## Rounds and storm
 
