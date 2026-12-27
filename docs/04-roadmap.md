@@ -193,7 +193,7 @@ Red Canyon is the hardest map for bots, so build it first.
 
 ## Phase 7: Polish
 
-**Status (27 December 2026):** built, waiting for approval. Two things are not proven yet: the frame rate on a real phone and an ordinary laptop, and the database commands against a real Postgres.
+**Status (27 December 2026):** approved. The frame rate on a real phone and an ordinary laptop is not proven yet. The database commands were proven against real Postgres in Phase 8.
 
 | Measured on the development computer (GTX 1050 Ti) | Result |
 |---|---|
@@ -219,14 +219,22 @@ Red Canyon is the hardest map for bots, so build it first.
 
 ## Phase 8: Launch
 
-- [ ] Final Render settings and deployment guide
-- [ ] Leaderboard backup and restore test
-- [ ] Clear message to players when the server restarts
-- [ ] Check of traffic use against the 5 GB limit
-- [ ] README for developers
-- [ ] Final name check
+**Status (27 December 2026):** built, waiting for approval.
 
-**Needed from you:** the manual deploy on Render, and the decision to share the game publicly.
+- [x] Final Render settings and deployment guide
+- [x] Leaderboard backup and restore, tested against real Postgres on the development computer
+- [x] Clear message to players when the server restarts
+- [x] Check of traffic use against the 5 GB limit: about 450 hours of online play a month for one player, or 56 hours with all 8 places taken by people
+- [x] README for developers
+- [x] Name check. **Other games already use this name**, see [Feasibility](01-feasibility.md#the-name)
+
+**Only you can do these:**
+
+- [ ] Decide on the name before sharing the game publicly
+- [ ] Create the Neon database, deploy both parts, and do the launch check in [Render deployment](05-render-deployment.md)
+- [ ] Try it on a real Android phone, an iPhone if possible, and an ordinary laptop
+- [ ] Play with two devices on different networks
+- [ ] Decide to share it publicly
 
 **Done when:** a new developer can run it and deploy it to Render from the README and guide alone.
 

@@ -85,7 +85,7 @@ Each map is one data file: size, ceiling, terrain, obstacles, spawns, pickups, s
 
 ## Server
 
-The page is a static site. One Node.js process handles WebSockets, the leaderboard and `/healthz`, and holds rooms in memory. It accepts connections only from the page's address. A restart ends current matches, which is acceptable for this version. On a shutdown signal, the server stops new matches and tells players it is restarting. A full round may not have time to finish.
+The page is a static site. One Node.js process handles WebSockets, the leaderboard and `/healthz`, and holds rooms in memory. It accepts connections only from the page's address. A restart ends current matches, which is acceptable for this version. On a shutdown signal, the server stops new matches, tells players it is restarting, and gives running matches up to 25 s. Then it closes connections with code 1012, and the page explains what happened instead of trying to get back in.
 
 Fast-forwarding a round runs in short slices so other rooms stay on time. On a slow server it may take a while, so players can leave at once and their score is still saved.
 

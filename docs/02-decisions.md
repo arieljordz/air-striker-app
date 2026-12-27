@@ -119,6 +119,16 @@ Development-only type packages (`@types/node`, `@types/three`, `@types/ws`, `@ty
 | 85 | Playing without a connection after installing | Not included. The home screen icon opens the normal page |
 | 86 | Settings during an online round | The round goes on and the plane flies straight, the same as the pause menu |
 
+## Phase 8
+
+| # | Point | Choice |
+|---|---|---|
+| 87 | The server is told to stop during a match | Players see a banner. The match gets up to 25 s to finish. If it does not, its scores are not saved |
+| 88 | After a restart | Players go to the title screen with the reason, instead of trying to get back into a room that is gone |
+| 89 | Backups | Made by hand with `npm run scores`, as a file on your computer. A restore only adds missing scores and never changes one |
+| 90 | Testing a restore | `npm run scores -- test` uses a separate table in the same database and removes it afterwards |
+| 91 | Testing the database code | PGlite, real Postgres that runs inside the tests. Development only, approved by you |
+
 ## Rounds and storm
 
 | # | Gap | Default |

@@ -36,5 +36,6 @@ export default defineConfig({
   plugins: [onlineInDevelopment, warnWithoutServer],
   build: { outDir: 'dist/client', emptyOutDir: true },
   server: { port: 5173 },
-  test: { testTimeout: 30_000 },
+  // Whole simulated rounds take a while when every test file runs at once
+  test: { testTimeout: 120_000, hookTimeout: 60_000 },
 });

@@ -28,6 +28,8 @@ export type ModeName = (typeof MODES)[number];
 
 /** The socket was closed because the same player connected again, for example in another tab. */
 export const MOVED = 4001;
+/** Closing code when the server restarts. */
+export const RESTARTING = 1012;
 
 export interface RoomSettings {
   map: MapName;

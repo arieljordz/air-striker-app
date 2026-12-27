@@ -219,6 +219,7 @@ export class Online {
     this.search = null;
     this.inRound = false;
     seat.set(null);
+    this.warn(false);
     this.say('');
     this.busy(false);
   }
@@ -228,6 +229,11 @@ export class Online {
     this.leave();
     if (room && !room.open) this.codeBox.value = room.code;
     this.events.onGone(room && !room.open ? `${why} Your room was ${room.code}.` : why);
+  }
+
+  /** Stays on every screen until the player leaves or the server goes. */
+  private warn(on: boolean): void {
+    byId('restarting').textContent = on ? 'The server is about to restart. Matches that end early do not save scores.' : '';
   }
 
   private say(text: string): void {
@@ -294,6 +300,19 @@ export class Online {
         this.events.onReturning(false);
         this.gone('You are now playing in another tab.');
         break;
+      case 'restarted': {
+        this.events.onReturning(false);
+        const why = 'The server restarted. You can play online again in about a minute.';
+        if (!this.room) {
+          this.leave();
+          this.say(why);
+          break;
+        }
+        // Its code no longer works
+        this.room = null;
+        this.gone(why);
+        break;
+      }
       case 'lost':
         this.events.onReturning(false);
         this.gone('The connection was lost.');
@@ -306,7 +325,7 @@ export class Online {
       case 'welcome':
         if (m.back) break;
         if (this.wish) this.line!.send(this.wish);
-        else this.gone('You were away too long, so your seat is gone.');
+        else this.gone('You were away too long, or the server restarted, so your seat is gone.');
         break;
       case 'reload':
         this.gone('This page is out of date. Reload it to play online.');
@@ -343,7 +362,7 @@ export class Online {
         this.events.onSkipping();
         break;
       case 'closing':
-        this.events.onNotice('The server is about to restart');
+        this.warn(true);
         break;
     }
   }

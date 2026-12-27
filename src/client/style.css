@@ -1073,6 +1073,33 @@ input[type='text']:focus-visible {
   opacity: 0.55;
 }
 
+#restarting {
+  position: fixed;
+  top: calc(var(--top) + 34px);
+  left: 50%;
+  z-index: 5;
+  width: max-content;
+  max-width: min(380px, 100vw - 40px);
+  translate: -50% 0;
+  padding: 8px 14px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #ffd24a;
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+.touch #restarting {
+  max-width: min(280px, 100vw - 40px);
+  font-size: 14px;
+}
+
+#restarting:empty {
+  display: none;
+}
+
 /* High scores and settings */
 
 #scores-status:empty {

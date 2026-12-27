@@ -1,5 +1,5 @@
 import { createLine, type LineSettings } from '../shared/bad-line';
-import { MOVED, PROTOCOL, SOCKET_PATH, type ClientMessage, type ServerMessage } from '../shared/protocol';
+import { MOVED, PROTOCOL, RESTARTING, SOCKET_PATH, type ClientMessage, type ServerMessage } from '../shared/protocol';
 
 export type ConnectionState =
   | 'connecting'
@@ -12,6 +12,8 @@ export type ConnectionState =
   | 'lost'
   /** The same player connected somewhere else. */
   | 'moved'
+  /** The server restarted, so every room is gone. */
+  | 'restarted'
   /** Never opened, and has stopped trying. */
   | 'failed';
 
@@ -127,7 +129,7 @@ export class Connection {
   private become(state: ConnectionState): void {
     if (this.done || state === this.state) return;
     this.state = state;
-    if (state === 'lost' || state === 'failed' || state === 'moved') this.close();
+    if (state === 'lost' || state === 'failed' || state === 'moved' || state === 'restarted') this.close();
     this.events.onState(state);
   }
 
@@ -166,6 +168,7 @@ export class Connection {
   private dropped(code: number): void {
     if (this.done) return;
     if (code === MOVED) return this.become('moved');
+    if (code === RESTARTING && (this.state === 'open' || this.state === 'returning')) return this.become('restarted');
     const waited = performance.now() - this.since;
     if (this.state === 'open') {
       if (code === REFUSED) return this.become('lost');

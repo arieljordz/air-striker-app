@@ -12,6 +12,7 @@ import {
   PROTOCOL,
   readClientMessage,
   readInputs,
+  RESTARTING,
   SEATS,
   SOCKET_PATH,
   type ClientMessage,
@@ -56,7 +57,6 @@ const MAX_BACKLOG = 256 * 1024;
 const MOST_OWED = 0.15;
 
 const BAD_MESSAGE = 1008;
-const RESTARTING = 1012;
 
 /** A player, who may be between connections. */
 interface Session {
@@ -106,6 +106,7 @@ export class GameServer {
   private slowest = 0;
   private lateBy = 0;
   private bytesOut = 0;
+  private bytesBefore = 0;
   private measuredFrom = performance.now();
   private load = { cpuPercent: 0, slowestTickMs: 0, latestByMs: 0, kbPerSecond: 0 };
 
@@ -130,6 +131,9 @@ export class GameServer {
       lookingForMatch: this.matchmaker.size,
       maxRooms: this.options.maxRooms,
       memoryMb: Math.round(process.memoryUsage.rss() / 1e6),
+      hoursUp: Number((process.uptime() / 3600).toFixed(1)),
+      // Game messages only. Render counts a little more
+      sentMb: Number(((this.bytesBefore + this.bytesOut) / 1e6).toFixed(1)),
       lastTenSeconds: this.load,
     };
   }
@@ -519,6 +523,7 @@ export class GameServer {
       kbPerSecond: Number((this.bytesOut / span).toFixed(1)),
     };
     this.measuredFrom = now;
+    this.bytesBefore += this.bytesOut;
     this.cpu = process.cpuUsage();
     this.slowest = this.lateBy = this.bytesOut = 0;
   }

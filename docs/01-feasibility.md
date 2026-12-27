@@ -76,7 +76,17 @@ Render's free tier includes 5 GB a month, which JSON would use up in about 46 pl
 
 ## The name
 
-A quick search found no game called exactly "Air Striker", but several are close, including [Air Strike](https://store.steampowered.com/app/1741520) on Steam and [Air Strike: Thunder](https://apps.apple.com/us/app/id887564627) on the App Store. It works as a working title. Do a proper trademark check before launch, as this was not one.
+**Checked again on 27 December 2026, before launch:** other games already use this exact name.
+
+| Found | Why it matters |
+|---|---|
+| [Air Striker](https://play.google.com/store/apps/details?id=com.goldenclay.air.striker) on Google Play, a plane shooter | Same name, similar kind of game |
+| [Air Striker](https://apkpure.com/air-striker/com.net5.airstriker) on APKPure, from 2016 | Same name |
+| [Air Striker: Helicopter](https://laurence-lgames.itch.io/air-striker-helicopter) on itch.io | Nearly the same name |
+| [Air Strike](https://store.steampowered.com/app/1741520) on Steam | Close, and also about planes |
+| US trademarks for AIR STRIKER ([one](https://trademark.justia.com/745/75/air-striker-74575849.html), [two](https://trademarks.justia.com/745/72/air-striker-74572917.html)) | Both listed as no longer active |
+
+The name is fine for playing with friends. For a public launch a more distinctive name is safer, and easier to find in a search. This was a web search, not legal advice or a full trademark check. The [README](../README.md) says how to rename the game.
 
 ## Not verified
 

@@ -175,6 +175,23 @@ test('warns players before it stops', async () => {
   expect(c.closed).toBe(1012);
 });
 
+test('a restart waits for a running match, and lets nobody new in', async () => {
+  await open();
+  const c = await greet();
+  c.say({ t: 'create', settings: DEFAULT_SETTINGS });
+  await c.until(() => c.last('room'));
+  c.say({ t: 'start' });
+  await c.until(() => c.snapshots.length > 2);
+  const stopped = game.shutDown(700);
+  await c.until(() => c.last('closing'));
+  const heard = c.snapshots.length;
+  await expect(connect()).rejects.toThrow('503');
+  await c.until(() => c.snapshots.length > heard + 3);
+  expect(c.closed).toBeNull();
+  await stopped;
+  await c.until(() => c.closed === 1012);
+});
+
 const FIND = { t: 'find', modes: ['solo'], maps: ['coral-islands'] };
 
 test('finding a match: waits, starts with bots, and lets others in for the next round', async () => {

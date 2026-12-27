@@ -2,4 +2,5 @@ node_modules/
 dist/
 *.log
 .env*
+backups/
 .claude/settings.local.json

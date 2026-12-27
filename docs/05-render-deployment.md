@@ -19,14 +19,18 @@ The free tier suits testing and a small launch with friends. It does not suit a 
 
 ## How far 5 GB goes
 
-One player's share only, before network overhead. The binary figure was measured in a full room. The JSON one is an estimate.
+Measured on the development computer in two full rooms, at the network connection itself: **3.1 KB a second for each player**.
 
-| Snapshot format | Per player per hour | Player-hours in 5 GB |
+| Use | Traffic | In 5 GB |
 |---|---|---|
-| JSON | About 108 MB | About 46 |
-| Compact binary (used) | About 13 MB | About 380 |
+| One player online for an hour | About 11 MB | About 450 player-hours |
+| A room with 8 real players for an hour | About 90 MB | About 56 hours |
+| One first visit to the page | About 0.23 MB | About 22,000 visits |
+| Practice | Nothing after the page has loaded | No limit |
 
-Page downloads use the same 5 GB. At the spec's 3 MB limit, 1,000 first visits would use 3 GB of it. The target is therefore **under 1 MB**, with files cached for return visits.
+Example month: 1,000 first visits and 300 player-hours use about 3.5 GB. That is an average of 10 player-hours a day.
+
+To check it: `/healthz` shows `sentMb`, the game traffic since the server started, and `hoursUp`. The monthly total for both services is in Render's dashboard, and that is the number that counts.
 
 **Billing:** without a payment method, Render [stops services](https://render.com/docs/outbound-bandwidth) once the limit is passed. With one, it charges $0.15 per GB.
 
@@ -107,7 +111,7 @@ Render sets `PORT` itself, and the server must use it.
 |---|---|---|
 | `cpuPercent` | Share of one whole processor. The free tier allows 10 | Under 5 |
 | `latestByMs` | How late the server's clock ran at worst | Under 50 |
-| `kbPerSecond` | Game traffic to all players | About 3.6 for each player |
+| `kbPerSecond` | Game traffic to all players | About 3 to 4 for each player |
 
 2. If they stay good with every allowed room playing, raise `MAX_ROOMS` by one and repeat. If not, lower it.
 
@@ -117,7 +121,39 @@ Render sets `PORT` itself, and the server must use it.
 3. Always deploy both. If the message format changed, an old page is told to reload, and cannot play online until the new page is up.
 4. If it goes wrong, roll back to the previous deploy in the dashboard.
 
+Players in a match see "The server is about to restart", and the match gets up to 25 seconds to finish. Afterwards they are told that the server restarted.
+
 HTTPS is included, so there is no certificate to set up. A custom domain is optional.
+
+## Launch check
+
+Do these in order, before sharing the address.
+
+1. Run `npm run check` on your computer. Everything must pass.
+2. Set `DATABASE_URL` on the server, then deploy the server and the page.
+3. Open `/healthz`. It should show `"ok":true`.
+4. Play one Find match round with 2 real players, one of them on mobile data. Score at least one point.
+5. Open **High scores**. The score should be there, without a note that scores are cleared at a restart.
+6. Restart the server in Render during a private match. The banner should appear, and the score from step 4 should still be there afterwards.
+7. Make a backup and test it, as described below.
+8. Try the game on an Android phone and, if you can, an iPhone. Add it to the home screen.
+9. Decide on the name. See [Feasibility](01-feasibility.md#the-name).
+
+## Backups
+
+High scores are the only thing the game stores. Make a backup before each deploy that changes the server, and about once a month.
+
+**Once:** add a line `DATABASE_URL=` with your Neon connection string to `deploy/.env.server` on your computer. Git ignores that file. Never put the string anywhere else in the project.
+
+| Command | What it does |
+|---|---|
+| `npm run scores -- backup` | Saves every score to a new file in `backups/`. Changes nothing in the database |
+| `npm run scores -- test backups/<file>` | Restores into a separate table, compares every score, and removes that table. The real scores are not touched |
+| `npm run scores -- restore backups/<file>` | Adds the scores that are missing. Safe to repeat |
+
+Backup files contain player names and scores. Git ignores the folder, so copy the files somewhere safe yourself.
+
+**If the database is lost:** create a new Neon project, put its connection string in Render and in `deploy/.env.server`, run the restore command, then deploy the server again.
 
 ## When to upgrade
 
