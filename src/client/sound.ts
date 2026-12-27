@@ -3,7 +3,7 @@ import { clamp, clamp01 } from '../sim/math';
 import { save, saved } from './saved';
 
 const HEARING = 900;
-const VOLUME = 0.5;
+const LOUDEST = 0.5;
 
 interface Tone {
   from: number;
@@ -45,13 +45,22 @@ export class Sound {
     const limiter = ctx.createDynamicsCompressor();
     limiter.connect(ctx.destination);
     this.out = ctx.createGain();
-    this.out.gain.value = this.muted ? 0 : VOLUME;
+    this.out.gain.value = this.level;
     this.out.connect(limiter);
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const samples = this.noise.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
     this.startEngine(ctx);
+  }
+
+  private get level(): number {
+    return this.muted ? 0 : LOUDEST * saved.volume;
+  }
+
+  /** Call after the volume changes. */
+  adjust(): void {
+    if (this.ctx) this.out.gain.setTargetAtTime(this.level, this.ctx.currentTime, 0.03);
   }
 
   get isMuted(): boolean {
@@ -61,7 +70,7 @@ export class Sound {
   toggleMute(): void {
     this.muted = !this.muted;
     save({ muted: this.muted });
-    if (this.ctx) this.out.gain.setTargetAtTime(this.muted ? 0 : VOLUME, this.ctx.currentTime, 0.03);
+    this.adjust();
   }
 
   private startEngine(ctx: AudioContext): void {

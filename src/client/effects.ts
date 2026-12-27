@@ -24,6 +24,8 @@ export class Effects {
     MAX_PUFFS,
   );
   private readonly data = new Float32Array(MAX_PUFFS * FIELDS);
+  /** Share of puffs to draw, from 0 to 1. Lower is faster. */
+  amount = 1;
   private next = 0;
   private readonly tracers: InstancedMesh;
   private readonly spot = new Object3D();
@@ -54,6 +56,7 @@ export class Effects {
     colour: Color, size: number, growth: number, life: number, weight = 0,
   ): void {
     if ((x - this.camera.x) ** 2 + (z - this.camera.z) ** 2 > TOO_FAR ** 2) return;
+    if (this.amount < 1 && Math.random() > this.amount) return;
     const d = this.data;
     const o = this.next * FIELDS;
     this.next = (this.next + 1) % MAX_PUFFS;

@@ -1,6 +1,7 @@
 import { steerTowards, type Aim } from '../sim/aim';
 import { idleInput, type Plane, type PlaneInput } from '../sim/flight';
 import { clamp, damp } from '../sim/math';
+import { saved } from './saved';
 import { holdAim, moveAim, stickValue } from './steering';
 
 type Mode = 'mouse' | 'keys' | 'touch';
@@ -18,6 +19,9 @@ const STEER_KEYS: Record<string, [number, number]> = {
 const BOOST_KEYS = ['ShiftLeft', 'ShiftRight', 'KeyE'];
 const KEY_RESPONSE = 9;
 const STICK_RADIUS = 56;
+
+/** 1, or -1 when the player wants up and down swapped. */
+const upright = (): number => (saved.invert ? -1 : 1);
 
 /** Turns mouse, keyboard and touch into the same input a bot would produce. */
 export class Controls {
@@ -51,8 +55,11 @@ export class Controls {
     surface.addEventListener('mousemove', (e) => {
       if (!this.active || this.mode === 'touch') return;
       this.mode = 'mouse';
-      if (this.locked) moveAim(this.aim, this.plane(), e.movementX, e.movementY);
-      else this.cursor = { x: e.clientX - innerWidth / 2, y: e.clientY - innerHeight / 2 };
+      if (this.locked) {
+        moveAim(this.aim, this.plane(), e.movementX * saved.sensitivity, e.movementY * saved.sensitivity * upright());
+      } else {
+        this.cursor = { x: e.clientX - innerWidth / 2, y: e.clientY - innerHeight / 2 };
+      }
     });
     surface.addEventListener('mousedown', (e) => {
       if (!this.active) return;
@@ -120,9 +127,9 @@ export class Controls {
 
     if (this.mode === 'mouse') {
       if (!this.locked) {
-        const reach = innerHeight * 0.42;
+        const reach = (innerHeight * 0.42) / saved.sensitivity;
         this.aim.yaw = plane.yaw + clamp(this.cursor.x / reach, -1, 1) * 0.6;
-        this.aim.pitch = plane.pitch - clamp(this.cursor.y / reach, -1, 1) * 0.6;
+        this.aim.pitch = plane.pitch - clamp(this.cursor.y / reach, -1, 1) * 0.6 * upright();
       }
       holdAim(this.aim, plane);
       const steer = steerTowards(this.aim, plane);
@@ -130,6 +137,7 @@ export class Controls {
       input.steerY = steer.y;
     } else {
       if (this.mode === 'touch') ({ x, y } = this.stick);
+      y *= upright();
       const follow = this.mode === 'touch' ? 1 : damp(KEY_RESPONSE, dt);
       input.steerX += (clamp(x, -1, 1) - input.steerX) * follow;
       input.steerY += (clamp(y, -1, 1) - input.steerY) * follow;
@@ -173,7 +181,8 @@ export class Controls {
       if (e.pointerType !== 'touch') return;
       this.mode = 'touch';
       document.body.classList.add('touch');
-      if (!this.active || this.stickPointer !== null || e.clientX > innerWidth * 0.6) return;
+      const fromThumb = saved.leftHanded ? innerWidth - e.clientX : e.clientX;
+      if (!this.active || this.stickPointer !== null || fromThumb > innerWidth * 0.6) return;
       this.stickPointer = e.pointerId;
       this.stickStart = { x: e.clientX, y: e.clientY };
       this.surface.setPointerCapture(e.pointerId);
@@ -185,7 +194,7 @@ export class Controls {
       if (e.pointerId !== this.stickPointer) return;
       const dx = e.clientX - this.stickStart.x;
       const dy = e.clientY - this.stickStart.y;
-      Object.assign(this.stick, stickValue(dx, dy, STICK_RADIUS));
+      Object.assign(this.stick, stickValue(dx, dy, STICK_RADIUS / saved.sensitivity));
       const shown = Math.min(1, STICK_RADIUS / Math.max(1, Math.hypot(dx, dy)));
       knob.style.transform = `translate(${dx * shown}px, ${dy * shown}px)`;
     });

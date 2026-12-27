@@ -78,6 +78,8 @@ button:focus-visible {
 /* These fill the whole width */
 #practice,
 #find,
+#scores,
+#settings,
 #lobby {
   background: linear-gradient(75deg, rgb(8 45 72 / 0.78), rgb(8 45 72 / 0.38));
 }
@@ -85,6 +87,10 @@ button:focus-visible {
 [data-screen='flying'] #menu,
 [data-screen='watching'] #menu,
 [data-screen='results'] #menu,
+[data-screen='scores'] #menu,
+[data-screen='settings'] #menu,
+[data-screen='scores'] #hud,
+[data-screen='settings'] #hud,
 [data-screen='practice'] #menu,
 [data-screen='find'] #menu,
 [data-screen='friends'] #menu,
@@ -913,6 +919,11 @@ body:not([data-screen='practice']) #practice,
 body:not([data-screen='find']) #find,
 body:not([data-screen='friends']) #friends,
 body:not([data-screen='lobby']) #lobby,
+body:not([data-screen='scores']) #scores,
+body:not([data-screen='settings']) #settings,
+body:not(.touch) .touch-only,
+.own-fire .auto-help,
+[data-screen='paused'] #open-scores,
 [data-screen='paused'] #play-find,
 [data-screen='paused'] #play-friends,
 body:not(.open-match) #new-match,
@@ -1062,6 +1073,142 @@ input[type='text']:focus-visible {
   opacity: 0.55;
 }
 
+/* High scores and settings */
+
+#scores-status:empty {
+  display: none;
+}
+
+#score-places {
+  width: min(100%, 720px);
+}
+
+#settings .columns {
+  align-items: flex-start;
+}
+
+#settings .columns > div {
+  min-width: 0;
+  max-width: 100%;
+}
+
+#settings .choice {
+  flex-wrap: wrap;
+}
+
+.touch .choice span {
+  min-height: 44px;
+}
+
+#scores-table {
+  width: min(100%, 720px);
+  flex: none;
+  max-height: max(180px, 100vh - 470px);
+  overflow-y: auto;
+  touch-action: pan-y;
+  border-radius: 14px;
+  background: rgb(13 44 64 / 0.82);
+}
+
+#scores-table table {
+  width: 100%;
+  background: none;
+}
+
+#scores-table th {
+  position: sticky;
+  top: 0;
+  background: var(--ink);
+}
+
+#scores-table td:nth-child(2)::before {
+  display: none;
+}
+
+#scores-table:focus-visible {
+  outline: 4px solid #fff;
+  outline-offset: 3px;
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: 8.5em minmax(90px, 1fr) 3.4em;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 460px);
+  font-weight: 700;
+}
+
+.setting output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+input[type='range'] {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--coral);
+  touch-action: none;
+}
+
+input[type='range']:focus-visible {
+  outline: 4px solid #fff;
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+
+/* A tick as well as a colour, so it is clear what is on */
+.switch span::before {
+  content: '\2713' / '';
+  color: transparent;
+  display: inline-grid;
+  place-content: center;
+  width: 1.15em;
+  height: 1.15em;
+  margin-right: 0.55em;
+  font-size: 0.9em;
+  line-height: 1;
+  vertical-align: -0.15em;
+  border: 2px solid var(--cream);
+  border-radius: 4px;
+}
+
+.switch input:checked + span::before {
+  color: inherit;
+  border-color: currentcolor;
+}
+
+/* Steering with the right thumb */
+
+.touch.left-handed #fire-button {
+  right: auto;
+  left: calc(var(--left) + 104px);
+}
+
+.touch.left-handed #boost-button {
+  right: auto;
+  left: var(--left);
+}
+
+/* Less movement: the red flash stays, but softer */
+.calm #hurt.show {
+  animation-name: soft-fade;
+}
+
+@keyframes soft-fade {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.calm .main:active {
+  transform: none;
+}
+
 #returning {
   position: fixed;
   inset: 0;
@@ -1085,8 +1232,47 @@ input[type='text']:focus-visible {
   }
 }
 
+/* Names alone are enough to pick a list on a small screen */
+@media (max-height: 640px), (max-width: 599px) {
+  #score-places img {
+    display: none;
+  }
+
+  #score-places .place > span {
+    align-content: center;
+    min-height: 44px;
+    padding: 6px;
+    text-align: center;
+  }
+
+  #scores-table {
+    max-height: max(150px, 100vh - 330px);
+  }
+
+  #scores-table :is(th, td) {
+    padding-inline: 8px;
+  }
+}
+
 /* Everything on one screen on a phone held sideways */
 @media (max-height: 480px) and (min-width: 600px) {
+  #settings {
+    gap: 8px;
+  }
+
+  #settings h2 {
+    font-size: 40px;
+  }
+
+  #settings .row,
+  #settings .columns > div {
+    gap: 6px;
+  }
+
+  #settings .columns > div:first-child {
+    flex-grow: 1.5;
+  }
+
   .places:not(.small) {
     width: min(100%, 620px);
   }

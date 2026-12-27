@@ -42,6 +42,8 @@ const CLOUD_FOG = 0.013;
 
 export interface Scenery {
   update(time: number, cameraPosition: Vector3): void;
+  /** Shows or hides trees, small clouds and searchlights, which the rules do not use. */
+  setExtras(on: boolean): void;
   /** Takes everything out of the scene and gives its memory back. */
   dispose(): void;
 }
@@ -62,7 +64,8 @@ export function buildScenery(scene: Scene, map: MapData): Scenery {
   const sky = createSky(map, sunDirection);
   const water = createWater(map, sunDirection);
   const searchlights = new Searchlights(map);
-  place.add(sky, water, createObstacles(map), createCityLights(map), createStreetLamps(map), searchlights.group, createClouds(map), createTrees(map));
+  const extras = [searchlights.group, createClouds(map), createTrees(map)];
+  place.add(sky, water, createObstacles(map), createCityLights(map), createStreetLamps(map), ...extras);
   if (map.cloudBanks.length) place.add(createCloudBanks(map));
   addLand(place, map);
   let mist = 0;
@@ -79,6 +82,9 @@ export function buildScenery(scene: Scene, map: MapData): Scenery {
       fog.density = lerp(look.fogDensity, CLOUD_FOG, mist);
       water.material.uniforms.hazeDensity!.value = fog.density;
       sky.material.uniforms.mist!.value = mist;
+    },
+    setExtras(on) {
+      for (const part of extras) part.visible = on;
     },
     dispose() {
       scene.remove(place);
@@ -280,11 +286,21 @@ function landTile(map: MapData, x0: number, z0: number): BufferGeometry | null {
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const k = (j * n + i) * 3;
-      const x = x0 + i * size;
-      const z = z0 + j * size;
-      const y = landHeight(map, x, z);
-      positions.set([x, y, z], k);
-      colour(c, x, y, z, surfaceSlope(map, x, z)).toArray(colours, k);
+      positions[k] = x0 + i * size;
+      positions[k + 2] = z0 + j * size;
+      positions[k + 1] = landHeight(map, positions[k]!, positions[k + 2]!);
+    }
+  }
+  const surfaceAt = (v: number): number => Math.max(map.seaLevel, positions[v * 3 + 1]!);
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const v = j * n + i;
+      const [x, y, z] = [positions[v * 3]!, positions[v * 3 + 1]!, positions[v * 3 + 2]!];
+      // The corners around it tell enough, except close to where the ground becomes deadly
+      const inner = i > 0 && j > 0 && i < n - 1 && j < n - 1;
+      const rough = inner ? Math.hypot(surfaceAt(v + 1) - surfaceAt(v - 1), surfaceAt(v + n) - surfaceAt(v - n)) / (2 * size) : GROUND.steepSlope;
+      const clear = rough < GROUND.steepSlope * 0.35 || rough > GROUND.steepSlope * 1.8;
+      colour(c, x, y, z, clear ? rough : surfaceSlope(map, x, z)).toArray(colours, v * 3);
     }
   }
 

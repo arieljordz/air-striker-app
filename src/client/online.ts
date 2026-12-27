@@ -80,6 +80,8 @@ export class Online {
   private wish: ClientMessage | null = null;
   /** False in the room screen. */
   private inRound = false;
+  /** This round's score goes on the high scores. */
+  ranked = false;
   private skipping = false;
   private lastHeard = 0;
   /** While looking for a match: players found, and when it starts at the latest. */
@@ -331,6 +333,7 @@ export class Online {
         break;
       case 'round':
         this.inRound = true;
+        this.ranked = m.ranked;
         this.skipping = false;
         this.lastHeard = performance.now();
         this.events.onRound(m);

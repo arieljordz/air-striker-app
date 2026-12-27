@@ -102,10 +102,12 @@ When the server is asleep, the client keeps retrying with growing delays, shows 
 
 One `scores` table: id, name, score, eliminations, map, mode, time. Indexed by map and score, and by map and time. The game uses a small interface with `add` and `top(map, period)`, so the database can be replaced. Online it uses Postgres on Neon, and tests use memory. A failed save is retried and never interrupts a match.
 
+The page reads lists with `GET /scores?map=red-canyon&period=today`. There is no way to send a score: the server writes them itself when a Find match round ends that began with at least 2 real players. Lists are kept in memory until a new score or a new day changes them, so readers rarely wake the database.
+
 ## Client performance
 
 - One instanced mesh each for bullets, particles, clouds and prop types.
 - Objects are created at load and reused. None are created per frame.
-- Quality drops in steps: resolution, particles, view distance. It recovers slowly to avoid flicker.
+- Quality drops in steps: resolution, effects, then trees and small clouds. It recovers slowly to avoid flicker. Nothing that matters to the rules is ever hidden.
 - A hidden debug overlay shows fps, draw calls, delay and correction size from Phase 1 onwards.
 - In development, `?debug&lag=150&jitter=30&loss=2` in the page address shows it and pretends the connection is bad.

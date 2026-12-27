@@ -1,7 +1,8 @@
 /** Everything the page and the server must agree on. Change PROTOCOL whenever a message changes. */
 
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 export const SOCKET_PATH = '/play';
+export const SCORES_PATH = '/scores';
 export const SEATS = 8;
 export const NAME_LENGTH = 14;
 export const CODE_LENGTH = 4;
@@ -73,6 +74,8 @@ export interface RoundInfo {
   map: RoomSettings['map'];
   pace: RoomSettings['pace'];
   shift: number;
+  /** This player's score goes on the high scores when the round ends. */
+  ranked: boolean;
   /** `team` is there only when playing in teams. */
   planes: { name: string; bot: boolean; team?: number }[];
 }
@@ -102,6 +105,35 @@ function readSettings(value: unknown): RoomSettings | null {
 function readChoices<T extends string>(list: readonly T[], value: unknown): T[] | null {
   if (!Array.isArray(value) || !value.length || value.length > list.length) return null;
   return value.every((v) => oneOf(list, v)) && new Set(value).size === value.length ? (value as T[]) : null;
+}
+
+// High scores, asked for as an ordinary web address
+
+export const PERIODS = ['today', 'all'] as const;
+export type Period = (typeof PERIODS)[number];
+/** Places on one high-score list. */
+export const BOARD_SIZE = 100;
+/** Real players a round needs at its start for its scores to count. */
+export const RANKED_PLAYERS = 2;
+
+export interface ScoreRow {
+  name: string;
+  score: number;
+  eliminations: number;
+  mode: ModeName;
+}
+
+export interface HighScores {
+  rows: ScoreRow[];
+  /** False when this server has no database, so the list empties when it restarts. */
+  lasting: boolean;
+}
+
+export function readScoresQuery(query: string): { map: MapName; period: Period } | null {
+  const wish = new URLSearchParams(query);
+  const map = wish.get('map');
+  const period = wish.get('period');
+  return oneOf(MAPS, map) && oneOf(PERIODS, period) ? { map, period } : null;
 }
 
 const KEY = /^[\w-]{22}$/;

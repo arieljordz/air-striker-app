@@ -165,7 +165,7 @@ Deploying this early matters. The free tier's limits could change the design, an
 
 ## Phase 6: Places and teams
 
-**Status (27 December 2026):** built, waiting for approval. Not on Render yet, and tested in a phone-sized browser rather than on a real phone.
+**Status (27 December 2026):** approved. Tested in a phone-sized browser rather than on a real phone.
 
 | Measured on the development computer | Result |
 |---|---|
@@ -193,10 +193,25 @@ Red Canyon is the hardest map for bots, so build it first.
 
 ## Phase 7: Polish
 
-- [ ] Leaderboard on Neon, and its screens
-- [ ] All settings, left-handed layout, reduced motion, keyboard menus, contrast
-- [ ] Automatic quality, home screen install, notches and safe areas
-- [ ] Performance work based on measurements
+**Status (27 December 2026):** built, waiting for approval. Two things are not proven yet: the frame rate on a real phone and an ordinary laptop, and the database commands against a real Postgres.
+
+| Measured on the development computer (GTX 1050 Ti) | Result |
+|---|---|
+| Time for one frame at 1920x1080, High graphics | Usually 4 to 6 ms, and 95% under 8.5 ms. 60 fps allows 16.7 ms |
+| Game work in each frame, without drawing | About 1.5 ms |
+| Most drawn in one frame | 143 draw calls and 322,000 triangles |
+| Building a place, first visit | 0.12 to 0.4 s, plus up to 0.12 s for the first frame |
+| 4 full rooms, one on each place, 32 connected players | Nobody dropped, slowest server step 7.4 ms, 4.6% of one processor, 75 MB |
+| Download, compressed | About 191 KB, plus 35 KB for the place pictures |
+| Lowest text contrast on buttons, over snow | 4.6 to 1 |
+
+- [x] Leaderboard and its screens
+- [ ] Leaderboard checked on Neon. Needs the database from [Render deployment](05-render-deployment.md), step 1
+- [x] All settings, left-handed layout, reduced motion, keyboard menus, contrast
+- [x] Automatic quality and home screen files. Menus and controls keep clear of notches
+- [x] Performance work based on measurements
+- [ ] 60 fps on an ordinary laptop and 30 fps on a mid-range Android phone
+- [ ] Added to the home screen of a real phone
 
 **Tests:** only eligible matches save scores, client scores are refused, today and all-time lists are correct.
 

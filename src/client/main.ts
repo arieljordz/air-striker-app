@@ -13,22 +13,25 @@ import { ChaseCamera } from './camera';
 import { Controls } from './controls';
 import { Effects } from './effects';
 import { Fleet, TEAM_NAMES } from './fleet';
+import { HighScoreScreen } from './high-scores';
 import { Hud } from './hud';
 import { Online } from './online';
 import { OnlineLink } from './online-link';
 import { PICKUP_COLOURS, PickupModels } from './pickup-models';
 import { fillPlaceCards } from './place-cards';
+import { AutoQuality, LEVELS, pixelsAt, QUALITY_CHOICES } from './quality';
 import { practiceRoom, type RoomLink } from './room-link';
 import { bestKey, bestScore, offerScore, save, saved } from './saved';
 import { buildScenery, type Scenery } from './scenery';
 import { fillScoreboard, ordinal } from './scoreboard';
+import { bindSettings, isCalm } from './settings';
 import { Sound } from './sound';
 import { StormWall } from './storm-wall';
 import { findTarget, type Target } from './targeting';
 import './style.css';
 
 /** `flying` covers the countdown too. `watching` is after the player is out, `results` after the round. */
-type Screen = 'title' | 'practice' | 'find' | 'friends' | 'lobby' | 'flying' | 'watching' | 'results' | 'paused';
+type Screen = 'title' | 'practice' | 'find' | 'friends' | 'lobby' | 'scores' | 'settings' | 'flying' | 'watching' | 'results' | 'paused';
 
 const PICKUP_TEXT = { repair: 'Repaired', boost: 'Full boost', double: 'Double damage' };
 /** Seconds to watch a plane fall, or a win, before moving on. */
@@ -38,6 +41,8 @@ const MAX_TICKS_PER_FRAME = 6;
 const MAX_TICKS_ONLINE = 30;
 /** Ticks per frame while skipping to the results. */
 const SKIP_TICKS = 400;
+/** Lets the screen show a new choice before the slow work of building a place. */
+const BUILD_DELAY = 200;
 const IDLE_INPUT = idleInput();
 const VICTORY_INPUT = { ...idleInput(), steerX: 0.3, steerY: 0.12 };
 
@@ -64,6 +69,11 @@ document.body.classList.toggle('touch', coarse.matches);
 const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 stage.append(renderer.domElement);
 
+const autoQuality = new AutoQuality(
+  LEVELS[saved.autoLevel ?? -1] ? saved.autoLevel! : coarse.matches ? 1 : 0,
+);
+const quality = (): number => (saved.quality === 'auto' ? autoQuality.level : QUALITY_CHOICES[saved.quality]);
+
 const scene = new Scene();
 /** The place that is built right now. Its parts are replaced together. */
 let place = openPlace(PLACES[MAPS.find((m) => m === saved.place) ?? MAPS[0]]);
@@ -73,9 +83,12 @@ const fleet = new Fleet(scene, effects);
 const chase = new ChaseCamera(place.map);
 const hud = new Hud();
 const sound = new Sound();
+const highScores = new HighScoreScreen();
 
 let screen: Screen = 'title';
 let pausedFrom: Screen = 'flying';
+/** Settings open from the title and from a paused round. */
+let settingsFrom: Screen = 'title';
 /** Null on the title screen, where bots fight on their own. */
 let link: RoomLink | null = null;
 let titleWorld = newTitleWorld();
@@ -105,7 +118,18 @@ const nameOf = (id: number): string => (id === playerId() ? 'You' : world().figh
 const controls = new Controls(stage, player, pause);
 
 function openPlace(map: MapData): { map: MapData; scenery: Scenery; pickups: PickupModels } {
-  return { map, scenery: buildScenery(scene, map), pickups: new PickupModels(scene, map) };
+  const scenery = buildScenery(scene, map);
+  scenery.setExtras(LEVELS[quality()]!.extras);
+  autoQuality.reset();
+  return { map, scenery, pickups: new PickupModels(scene, map) };
+}
+
+/** Puts the current quality into effect. */
+function applyQuality(): void {
+  const { effects: amount, extras } = LEVELS[quality()]!;
+  effects.amount = amount;
+  place.scenery.setExtras(extras);
+  resize();
 }
 
 /** Builds another place, if it is not the one that is there. Call before entering a world in it. */
@@ -122,7 +146,18 @@ function newTitleWorld(): World {
   return createWorld(place.map, Date.now(), BOT_NAMES.map((name) => ({ name, bot: 'normal' as const })));
 }
 
+/** Where the keyboard starts on each screen. Finding a match and joining friends start in a text box. */
+const FIRST_BUTTON: Partial<Record<Screen, string>> = {
+  title: 'play-find',
+  practice: 'start-practice',
+  paused: 'play',
+  lobby: 'start-room',
+  scores: 'scores-back',
+  settings: 'settings-back',
+};
+
 function setScreen(next: Screen): void {
+  const moved = next !== screen;
   screen = next;
   if (next !== 'title') byId('notice').textContent = '';
   document.body.dataset.screen = next;
@@ -130,6 +165,8 @@ function setScreen(next: Screen): void {
   document.body.classList.toggle('open-match', !!link?.online && !!online.room?.open);
   resize();
   playButton.textContent = next === 'paused' ? 'Keep flying' : 'Practice';
+  const first = FIRST_BUTTON[next];
+  if (moved && first) byId(first).focus({ preventScroll: true });
 }
 
 /** Called for every new world: the title scene, a new practice and each new round. */
@@ -276,6 +313,29 @@ function toTitle(): void {
   setScreen('title');
 }
 
+function openScores(): void {
+  setScreen('scores');
+  highScores.open();
+}
+
+function closeScores(): void {
+  highScores.close();
+  toTitle();
+}
+
+function openSettings(): void {
+  settingsFrom = screen;
+  setScreen('settings');
+}
+
+function closeSettings(): void {
+  setScreen(settingsFrom);
+  byId('open-settings').focus({ preventScroll: true });
+}
+
+/** True while a menu covers a round. Practice waits meanwhile. Online, the plane flies straight on. */
+const halted = (): boolean => screen === 'paused' || (screen === 'settings' && link !== null);
+
 /** Works on Android. iPhones refuse, which is fine: the rotate screen covers them. */
 async function goFullscreen(): Promise<void> {
   try {
@@ -362,7 +422,10 @@ function resultTitle({ teams }: World, me: Fighter | undefined, winners: Fighter
 
 /** Personal bests are for practice, where nobody can help. */
 function scoreText(score: number): string {
-  if (link!.online) return `${score} points.`;
+  if (link!.online) {
+    if (online.ranked && score > 0) return `${score} points. Sent to the high scores.`;
+    return `${score} points.${online.room?.open && !online.ranked ? ' High scores need 2 real players at the start.' : ''}`;
+  }
   const key = bestKey(place.map.id, mode, skill);
   if (offerScore(key, score)) return `${score} points. New personal best!`;
   const best = bestScore(key);
@@ -411,16 +474,22 @@ for (const input of modeInputs) {
     showChoices();
   });
 }
+let building = 0;
 for (const input of placeInputs) {
   input.addEventListener('change', () => {
     save({ place: input.value });
     showChoices();
-    showTitleScene(practicePlace());
+    clearTimeout(building);
+    building = window.setTimeout(() => screen === 'practice' && showTitleScene(practicePlace()), BUILD_DELAY);
   });
 }
 playButton.addEventListener('click', () => (screen === 'paused' ? resume() : openPractice()));
 byId('start-practice').addEventListener('click', startPractice);
 byId('practice-back').addEventListener('click', toTitle);
+byId('open-scores').addEventListener('click', openScores);
+byId('scores-back').addEventListener('click', closeScores);
+byId('open-settings').addEventListener('click', openSettings);
+byId('settings-back').addEventListener('click', closeSettings);
 leaveButton.addEventListener('click', leave);
 soundButton.addEventListener('click', toggleSound);
 nextButton.addEventListener('click', () => {
@@ -451,6 +520,10 @@ for (const type of ['pointerdown', 'pointerup', 'keydown']) addEventListener(typ
 
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  // Holding Enter must not run through one screen after another
+  if (e.repeat && e.code === 'Enter' && e.target instanceof HTMLButtonElement) e.preventDefault();
+  if (e.code === 'Escape' && screen === 'scores') closeScores();
+  else if (e.code === 'Escape' && screen === 'settings') closeSettings();
   if (e.code === 'Escape' && (screen === 'friends' || screen === 'find')) leave();
   if (e.code === 'Escape' && screen === 'practice') toTitle();
   if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
@@ -485,7 +558,7 @@ portraitPhone.addEventListener('change', () => {
 function resize(): void {
   const width = stage.clientWidth;
   const height = stage.clientHeight;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, coarse.matches ? 1.5 : 2));
+  renderer.setPixelRatio(pixelsAt(quality(), devicePixelRatio));
   renderer.setSize(width, height);
   chase.camera.aspect = width / Math.max(1, height);
   // Keeps the title plane clear of the name
@@ -500,12 +573,12 @@ new ResizeObserver(resize).observe(stage);
 function playerInput(): PlaneInput {
   if (screen === 'results') return VICTORY_INPUT;
   // Online rounds go on behind the menu
-  if (screen === 'paused' || playerId() < 0) return IDLE_INPUT;
+  if (halted() || playerId() < 0) return IDLE_INPUT;
   const me = player();
   const input = controls.update(DT);
   me.touch = controls.mode === 'touch';
   target = findTarget(world(), me, link!.ahead);
-  if (me.touch) {
+  if (me.touch && saved.autoFire) {
     // Auto-fire rests before the gun overheats, as a careful player would
     if (me.heat > 0.88) autoFireResting = true;
     if (me.heat < 0.35) autoFireResting = false;
@@ -685,7 +758,7 @@ function draw(alpha: number, dt: number, time: number): void {
   const followed = w.fighters[subject]!;
   const view = fleet.view(subject);
   if (followed.alive) {
-    chase.orbit = !link ? 2.6 : screen === 'results' ? chase.orbit + dt * 0.5 : 0;
+    chase.orbit = !link ? 2.6 : screen === 'results' && !chase.calm ? chase.orbit + dt * 0.5 : 0;
     chase.update(view, followed.boosting, dt);
   } else {
     chase.watch(view, dt);
@@ -725,7 +798,7 @@ function frame(now: number): void {
   last = now;
   const started = performance.now();
   // In portrait, flying waits behind the rotate screen
-  const running = link?.online ? !online.returning : (screen !== 'paused' && !(portraitPhone.matches && screen === 'flying'));
+  const running = link?.online ? !online.returning : (!halted() && !(portraitPhone.matches && screen === 'flying'));
   if (running) {
     clock += elapsed;
     if (skipping) {
@@ -739,11 +812,17 @@ function frame(now: number): void {
       }
     }
   }
+  // Browsers slow down a page behind another window, which says nothing about the device
+  if (!document.hasFocus()) autoQuality.reset();
+  else if (saved.quality === 'auto' && !skipping && autoQuality.frame(elapsed)) {
+    save({ autoLevel: autoQuality.level });
+    applyQuality();
+  }
   draw(owed / DT, running ? Math.min(elapsed, 0.1) : 0, clock);
   const followed = world().fighters[subject]!;
   const audible = running && !skipping && (screen === 'flying' || screen === 'watching') && followed.alive;
   sound.setEngine(audible ? followed.speed : null);
-  if (link && screen !== 'paused') drawHud();
+  if (link && !halted()) drawHud();
   if (screen !== 'watching' && skipButton.disabled) {
     skipButton.disabled = false;
     skipButton.textContent = 'Skip to results';
@@ -755,6 +834,11 @@ const onlineDebug = ({ health }: OnlineLink): string =>
   `\nconfirmed after ${Math.round(health.confirmTicks * DT * 1000)} ms\n` +
   `others ${Math.round(health.viewDelay * DT * 1000)} ms ago\ncorrection ${health.correction.toFixed(1)} m`;
 
+bindSettings(() => {
+  chase.calm = isCalm();
+  sound.adjust();
+  applyQuality();
+});
 setScreen('title');
 showSound();
 enterWorld();
@@ -771,5 +855,5 @@ if (invited) {
 
 if (import.meta.env.DEV) {
   // For browser checks in development only. Left out of the real build.
-  Object.assign(window, { airStriker: { place: () => place, goTo, chase, scene, frame, world, link: () => link, room: () => link?.room, controls, renderer, tick, draw, drawHud, sound } });
+  Object.assign(window, { airStriker: { autoQuality, quality, place: () => place, goTo, chase, scene, frame, world, link: () => link, room: () => link?.room, controls, renderer, tick, draw, drawHud, sound } });
 }

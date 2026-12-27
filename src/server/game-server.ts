@@ -22,8 +22,10 @@ import {
 } from '../shared/protocol';
 import { DT } from '../sim/const';
 import { GameRoom, type Member } from './game-room';
+import type { RoundScores } from './leaderboard';
 import { addressOf, Allowance, originAllowed } from './limits';
 import { Matchmaker, type Group } from './matchmaker';
+import { politeName } from './polite';
 
 export interface ServerOptions {
   /** Page addresses that may connect. Empty means only pages from this same host. */
@@ -34,6 +36,8 @@ export interface ServerOptions {
   matchWait?: number;
   /** Milliseconds a seat is kept during play after the connection drops. */
   holdSeat?: number;
+  /** Gets the scores of every round that counts. */
+  onScores?: (scores: RoundScores) => void;
 }
 
 const MAX_CONNECTIONS = 80;
@@ -321,7 +325,7 @@ export class GameServer {
       key: randomBytes(16).toString('base64url'),
       member: {
         id: this.nextId++,
-        name: cleanName(name),
+        name: politeName(cleanName(name)),
         send: (m) => session.client && this.send(session.client, m),
         rtt: () => session.client?.rtt ?? 0,
       },
@@ -374,7 +378,7 @@ export class GameServer {
     session.room = null;
     if (room.open) session.avoid = { room, round: room.round };
     room.remove(member.id);
-    if (!room.members.length) this.close(room);
+    if (!room.members.length && !room.playing) this.close(room);
   }
 
   // Finding a match
@@ -415,7 +419,7 @@ export class GameServer {
       return;
     }
     const settings = { ...DEFAULT_SETTINGS, map: map as MapName, mode: mode as ModeName };
-    const room = new GameRoom(this.newCode(), settings, () => randomInt(2 ** 32), true);
+    const room = new GameRoom(this.newCode(), settings, () => randomInt(2 ** 32), true, this.options.onScores);
     this.rooms.set(room.code, room);
     for (const s of players) this.enter(s, room);
     room.start();
@@ -453,7 +457,10 @@ export class GameServer {
     while (this.owed >= DT) {
       this.owed -= DT;
       const started = performance.now();
-      for (const room of this.rooms.values()) room.step();
+      for (const room of this.rooms.values()) {
+        room.step();
+        if (!room.members.length && !room.playing) this.close(room);
+      }
       this.slowest = Math.max(this.slowest, performance.now() - started);
     }
     const playing = [...this.rooms.values()].some((r) => r.playing);

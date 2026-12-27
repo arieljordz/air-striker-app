@@ -7,6 +7,9 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="description" content="A free 3D dogfight for up to 8 players, right in the browser." />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/180.png" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2l3 10 12 5v3l-12-2-1 7 4 3v2l-6-2-6 2v-2l4-3-1-7-12 2v-3l12-5z' fill='%23ff5a4d'/></svg>" />
     <title></title>
   </head>
@@ -86,6 +89,8 @@
         <button id="play-find" class="main" type="button">Find match</button>
         <button id="play-friends" class="main" type="button">Play with friends</button>
         <button id="play" class="main" type="button">Practice</button>
+        <button id="open-scores" class="plain" type="button">High scores</button>
+        <button id="open-settings" class="plain" type="button">Settings</button>
         <button id="leave" class="plain" type="button">Leave round</button>
         <button id="sound" class="plain" type="button"></button>
       </div>
@@ -98,9 +103,9 @@
         <li><kbd>Esc</kbd> pause</li>
       </ul>
       <ul class="touch-help">
-        <li>Left thumb steers. Push up to climb.</li>
-        <li>Guns fire by themselves when you line up a shot.</li>
-        <li>Hold Boost with your right thumb.</li>
+        <li>Drag on the empty half of the screen to steer.</li>
+        <li class="auto-help">Guns fire by themselves when you line up a shot.</li>
+        <li>Hold Boost to go faster.</li>
       </ul>
     </main>
 
@@ -195,6 +200,65 @@
           </fieldset>
         </div>
       </div>
+    </section>
+
+    <section id="scores" class="sheet">
+      <h2>High scores</h2>
+      <div id="score-places" class="places small" role="radiogroup" aria-label="Place"></div>
+      <div class="row">
+        <fieldset class="choice">
+          <legend class="hidden-label">Period</legend>
+          <label><input type="radio" name="period" value="today" /><span>Today</span></label>
+          <label><input type="radio" name="period" value="all" /><span>All time</span></label>
+        </fieldset>
+        <button id="scores-back" class="plain" type="button">Back</button>
+      </div>
+      <p id="scores-status" role="status"></p>
+      <div id="scores-table" tabindex="0" role="region" aria-label="High scores" hidden>
+        <table>
+          <thead><tr><th>Place</th><th>Pilot</th><th>Points</th><th>Shot down</th><th>Way to play</th></tr></thead>
+          <tbody id="scores-rows"></tbody>
+        </table>
+      </div>
+      <p>Scores come from Find match rounds that start with at least 2 real players. A day starts at midnight UTC.</p>
+    </section>
+
+    <section id="settings" class="sheet">
+      <h2>Settings</h2>
+      <div class="columns">
+        <div>
+          <div class="setting">
+            <label for="sensitivity">Steering speed</label>
+            <input id="sensitivity" type="range" min="0.4" max="2.5" step="0.1" />
+            <output id="sensitivity-value" for="sensitivity"></output>
+          </div>
+          <div class="setting">
+            <label for="volume">Volume</label>
+            <input id="volume" type="range" min="0" max="1" step="0.05" />
+            <output id="volume-value" for="volume"></output>
+          </div>
+          <fieldset class="choice">
+            <legend>Graphics</legend>
+              <label><input type="radio" name="quality" value="auto" /><span>Automatic</span></label>
+              <label><input type="radio" name="quality" value="high" /><span>High</span></label>
+              <label><input type="radio" name="quality" value="medium" /><span>Medium</span></label>
+              <label><input type="radio" name="quality" value="low" /><span>Low</span></label>
+          </fieldset>
+        </div>
+        <div>
+          <div class="row">
+            <label class="choice switch"><input id="invert" type="checkbox" /><span>Swap up and down</span></label>
+            <label class="choice switch"><input id="calm" type="checkbox" /><span>Less camera movement</span></label>
+          </div>
+          <div class="row touch-only">
+            <label class="choice switch"><input id="autoFire" type="checkbox" /><span>Fire automatically</span></label>
+            <label class="choice switch"><input id="leftHanded" type="checkbox" /><span>Left-handed</span></label>
+          </div>
+          <button id="install" class="plain" type="button" hidden>Add to home screen</button>
+          <p id="install-hint" hidden>To add the game to your home screen, tap Share, then Add to Home Screen.</p>
+        </div>
+      </div>
+      <button id="settings-back" class="main" type="button">Done</button>
     </section>
 
     <div id="returning" role="status">

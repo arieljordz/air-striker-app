@@ -13,15 +13,57 @@ interface Saved {
   /** Choices for Find match. */
   findPlaces: string[];
   findMode: string;
+  /** From 0 to 1. */
+  volume: number;
+  /** 1 is the usual speed. */
+  sensitivity: number;
+  /** Swaps up and down. */
+  invert: boolean;
+  /** Touch only: guns fire by themselves with an enemy in the sights. */
+  autoFire: boolean;
+  /** Touch only: steers with the right thumb. */
+  leftHanded: boolean;
+  /** Less camera movement. Null follows the device. */
+  calm: boolean | null;
+  quality: 'auto' | 'high' | 'medium' | 'low';
+  /** Where automatic quality ended up last time. Null before the first time. */
+  autoLevel: number | null;
 }
 
 const KEY = 'air-striker';
-const defaults: Saved = { best: {}, skill: 'normal', muted: false, name: '', place: 'coral-islands', mode: 'solo', findPlaces: [], findMode: 'any' };
+const defaults: Saved = {
+  best: {},
+  skill: 'normal',
+  muted: false,
+  name: '',
+  place: 'coral-islands',
+  mode: 'solo',
+  findPlaces: [],
+  findMode: 'any',
+  volume: 1,
+  sensitivity: 1,
+  invert: false,
+  autoFire: true,
+  leftHanded: false,
+  calm: null,
+  quality: 'auto',
+  autoLevel: null,
+};
+
+const within = (value: unknown, min: number, max: number, usual: number): number =>
+  typeof value === 'number' && value >= min && value <= max ? value : usual;
 
 function load(): Saved {
   try {
     const found = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>;
-    return { ...defaults, ...found, best: { ...found.best } };
+    return {
+      ...defaults,
+      ...found,
+      best: { ...found.best },
+      volume: within(found.volume, 0, 1, 1),
+      sensitivity: within(found.sensitivity, 0.4, 2.5, 1),
+      quality: ['high', 'medium', 'low'].includes(found.quality!) ? found.quality! : 'auto',
+    };
   } catch {
     return { ...defaults, best: {} };
   }

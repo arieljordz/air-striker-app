@@ -10,7 +10,16 @@ const onlineInDevelopment: Plugin = {
     const http = vite.httpServer as Server | null;
     if (!http || process.env.VITEST) return;
     const { GameServer } = (await vite.ssrLoadModule('/src/server/game-server.ts')) as typeof import('./src/server/game-server');
-    const game = new GameServer(http, { origins: [], maxRooms: 4, behindProxy: false });
+    const { Leaderboard } = (await vite.ssrLoadModule('/src/server/leaderboard.ts')) as typeof import('./src/server/leaderboard');
+    const { MemoryScores } = (await vite.ssrLoadModule('/src/server/scores.ts')) as typeof import('./src/server/scores');
+    const { createAnswers } = (await vite.ssrLoadModule('/src/server/answers.ts')) as typeof import('./src/server/answers');
+    const board = new Leaderboard(new MemoryScores(), false);
+    const game = new GameServer(http, { origins: [], maxRooms: 4, behindProxy: false, onScores: (scores) => board.save(scores) });
+    const answer = createAnswers(board, () => game.health(), []);
+    vite.middlewares.use((req, res, next) => {
+      if (req.url?.split('?')[0] === '/scores') void answer(req, res);
+      else next();
+    });
     http.on('close', () => game.stop());
   },
 };

@@ -18,6 +18,8 @@ export class ChaseCamera {
   readonly camera = new PerspectiveCamera(FOV, 1, 1, 9000);
   /** Looks at the plane from another side. Used on the title screen. */
   orbit = 0;
+  /** No tilting and no stretching, for players who prefer less movement. */
+  calm = false;
   private yaw = 0;
   private pitch = 0;
   private roll = 0;
@@ -64,9 +66,9 @@ export class ChaseCamera {
     cam.up.set(0, 1, 0);
     this.gaze.set(p.x + fx * ahead, p.y + fy * ahead + 2, p.z + fz * ahead);
     cam.lookAt(this.gaze);
-    if (!this.orbit) cam.rotateZ(-this.roll);
+    if (!this.orbit && !this.calm) cam.rotateZ(-this.roll);
 
-    const fov = lerp(FOV, BOOST_FOV, this.boost);
+    const fov = this.calm ? FOV : lerp(FOV, BOOST_FOV, this.boost);
     if (Math.abs(fov - cam.fov) > 0.01) {
       cam.fov = fov;
       cam.updateProjectionMatrix();

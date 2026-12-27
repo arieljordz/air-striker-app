@@ -1,5 +1,6 @@
 import { BOT_NAMES } from '../shared/app';
 import {
+  RANKED_PLAYERS,
   SEATS,
   SNAPSHOT_TICKS,
   type InputPacket,
@@ -15,6 +16,7 @@ import { addOwn, writeShared, type TimedEvent } from '../sim/snapshot';
 import type { Fighter } from '../sim/state';
 import type { Entrant } from '../sim/world';
 import { InputQueue } from './input-queue';
+import type { RoundScores } from './leaderboard';
 
 /** Ticks to let players see the last human fall before the rest is played quickly. */
 const SKIP_AFTER = 180;
@@ -62,6 +64,8 @@ export class GameRoom {
   private readonly inputs: (SentInput | undefined)[] = [];
   /** Scores of planes flown by a stand-in bot, which earns nothing for the player. */
   private readonly frozen = new Map<number, Stats>();
+  /** Who gets a high score from this round. Kept apart from the members, because leaving does not cancel a score. */
+  private ranked: { seat: number; name: string }[] = [];
 
   constructor(
     readonly code: string,
@@ -69,6 +73,7 @@ export class GameRoom {
     private readonly randomSeed: () => number,
     /** Made by Find match: strangers may join, and nobody is in charge. */
     readonly open = false,
+    private readonly onScores: (scores: RoundScores) => void = () => {},
   ) {}
 
   get playing(): boolean {
@@ -137,7 +142,11 @@ export class GameRoom {
     const [gone] = this.members.splice(i, 1);
     const f = this.fighterOf(gone!);
     if (f?.alive) this.standIn(f);
-    if (!this.members.length) this.sim = null;
+    if (!this.members.length) {
+      // The last to leave still gets their score, so the round is played out first
+      if (this.ranked.length && this.sim?.phase === 'round') this.skipping = true;
+      else this.sim = null;
+    }
     this.announce();
   }
 
@@ -236,6 +245,9 @@ export class GameRoom {
     this.emptyFor = 0;
     this.skipping = this.cut = false;
     this.frozen.clear();
+    const seated = this.members.filter((m) => m.seat !== null);
+    const counts = this.open && seated.filter((m) => !m.away).length >= RANKED_PLAYERS;
+    this.ranked = counts ? seated.map(({ seat, name }) => ({ seat: seat!, name })) : [];
     this.announce();
     for (const m of this.members) {
       m.queue = new InputQueue(round);
@@ -254,6 +266,7 @@ export class GameRoom {
       map: this.settings.map,
       pace: this.settings.pace,
       shift,
+      ranked: this.ranked.some((r) => r.seat === m.seat),
       planes: entrants.map(({ name, bot, team }) => ({ name, bot: !!bot, team })),
     });
   }
@@ -290,6 +303,11 @@ export class GameRoom {
       if (!fastForward(sim, SKIP_SPEED)) return;
       this.keepFrozen(sim);
       this.skipping = false;
+      this.record(sim);
+      if (!this.members.length) {
+        this.sim = null;
+        return;
+      }
       this.cut = true;
       this.events = [];
       this.sendSnapshots(sim);
@@ -317,14 +335,25 @@ export class GameRoom {
       f.touch = input.touch;
       f.lag = this.lagOf(m, view);
     }
-    const counting = sim.phase === 'countdown';
+    const { phase } = sim;
+    const counting = phase === 'countdown';
     stepRoom(sim, this.inputs);
     this.keepFrozen(sim);
+    if (phase === 'round' && sim.phase !== 'round') this.record(sim);
     if (!counting) {
       for (const event of sim.world.events) if (event.type !== 'splash') this.events.push({ net: this.net, event });
     }
     if (this.net % SNAPSHOT_TICKS === 0) this.sendSnapshots(sim);
     this.watchForSkip(sim);
+  }
+
+  /** Hands over the final scores, once per round. */
+  private record({ world }: Room): void {
+    const players = this.ranked
+      .map(({ seat, name }) => ({ name, score: world.fighters[seat]!.score, eliminations: world.fighters[seat]!.eliminations }))
+      .filter((p) => p.score > 0);
+    this.ranked = [];
+    if (players.length) this.onScores({ map: this.settings.map, mode: this.settings.mode, players });
   }
 
   /** The player says what they were looking at, but never gets more than their measured connection explains. */

@@ -104,6 +104,21 @@ Development-only type packages (`@types/node`, `@types/three`, `@types/ws`, `@ty
 | 75 | Canyon walls near the edge of the arena | The canyons close gently before the edge, because the automatic turn back steered planes into the walls |
 | 76 | Card pictures | Small pictures taken from the game itself, about 35 KB for all four |
 
+## Phase 7
+
+| # | Point | Choice |
+|---|---|---|
+| 77 | Everyone leaves a match that counts | The server plays the rest quickly without them, so their scores are still saved |
+| 78 | Scores of 0 | Not saved |
+| 79 | Order of level scores | More planes shot down first, then the earlier one |
+| 80 | The database is away | Matches go on. Scores wait in memory and are tried again, up to 500. A server that stops for good loses them |
+| 81 | No database set | Scores are kept in memory, and the screen says they are cleared when the server restarts |
+| 82 | Old scores | Those outside the best 100 of a map are deleted after 2 days |
+| 83 | Automatic quality | Four steps of resolution, effects, trees and small clouds. Phones start on the second. It ignores time when the page is not in front, and does not lower looks for a device that is capped at 30 fps |
+| 84 | Reduced motion | No camera tilt, no widening view on boost, no circling at the results, and a softer red flash. Follows the device until the player chooses |
+| 85 | Playing without a connection after installing | Not included. The home screen icon opens the normal page |
+| 86 | Settings during an online round | The round goes on and the plane flies straight, the same as the pause menu |
+
 ## Rounds and storm
 
 | # | Gap | Default |

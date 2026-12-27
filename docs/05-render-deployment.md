@@ -47,9 +47,12 @@ Player's browser
 
 **Before you start:** the code must be in a GitHub, GitLab or Bitbucket repository. You also need Render and Neon accounts. Create the accounts and enter all secrets yourself.
 
-**1. Database (Phase 7 only)**
+**1. Database, for high scores**
 1. Create a free Neon project, in the region closest to your Render server.
 2. Copy its connection string. Keep it secret and never commit it.
+3. Add it to the game server as `DATABASE_URL` (step 2). The server makes its own table, so there is nothing to run.
+
+Without it the game still works, but high scores are cleared at every restart.
 
 **2. Game server**
 1. In Render, choose **New > Web Service** and connect the repository.
@@ -72,7 +75,7 @@ Player's browser
 | `NODE_VERSION` | `24` |
 | `ALLOWED_ORIGIN` | The static site address, added after step 3 |
 | `MAX_ROOMS` | `2` to start with. Raise it after step 5 |
-| `DATABASE_URL` | The Neon connection string. **Phase 7 only, leave it out now** |
+| `DATABASE_URL` | The Neon connection string. Secret |
 
 Render sets `PORT` itself, and the server must use it.
 
@@ -94,7 +97,8 @@ Render sets `PORT` itself, and the server must use it.
 1. Open `/healthz` on the server address. It should show `"ok":true`.
 2. Open the game and play a practice round.
 3. Play online from two devices, one on mobile data.
-4. Leave it for 20 minutes and check that the waking message works.
+4. Finish a Find match round with 2 real players and at least one point, then open **High scores**. It should not say that scores are cleared at a restart. Restart the server and check that the score is still there.
+5. Leave it for 20 minutes and check that the waking message works.
 
 **5. Measure it**
 1. While a round is being played, open `/healthz` and look at `lastTenSeconds`:
