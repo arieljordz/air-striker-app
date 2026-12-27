@@ -1,6 +1,7 @@
 import { angleOff, createLead, createMotion, leadShot, motionOf, type Aim } from './aim';
 import { COMBAT, DT, SCORE, TICK_RATE } from './const';
 import { clamp01 } from './math';
+import { createPastPlane, pastPlane } from './past';
 import type { Bullet, Fighter, World } from './state';
 import { hitsObstacle, isAboveLand, surfaceHeight } from './terrain';
 
@@ -8,34 +9,40 @@ const me = createMotion();
 const them = createMotion();
 const lead = createLead();
 const best = createLead();
+const was = createPastPlane();
+const wasNext = createPastPlane();
 
 export const createBullets = (): Bullet[] =>
-  Array.from({ length: COMBAT.maxBullets }, () => ({ ...createMotion(), live: false, owner: 0, life: 0, damage: 0 }));
+  Array.from({ length: COMBAT.maxBullets }, () => ({ ...createMotion(), live: false, owner: 0, life: 0, damage: 0, lag: 0 }));
 
 /** Runs one plane's gun for a tick. */
 export function updateGun(world: World, f: Fighter, trigger: boolean): void {
+  if (stepGun(f, trigger)) fire(world, f);
+}
+
+/** Heat, waiting and double damage only. Returns true when a shot leaves the gun. Prediction repeats this. */
+export function stepGun(f: Fighter, trigger: boolean): boolean {
   f.doubleDamage = Math.max(0, f.doubleDamage - DT);
   if (f.overheated > 0) {
     f.overheated = Math.max(0, f.overheated - DT);
     f.heat = f.overheated / COMBAT.overheatLock;
     f.gunWait = 0;
-    return;
+    return false;
   }
   f.gunWait -= DT;
   if (!trigger) {
     f.gunWait = Math.max(0, f.gunWait);
     f.heat = Math.max(0, f.heat - DT / COMBAT.coolSeconds);
-    return;
+    return false;
   }
-  if (f.gunWait <= 0) {
-    fire(world, f);
-    f.gunWait += 1 / COMBAT.shotsPerSecond;
-  }
+  const shoots = f.gunWait <= 0;
+  if (shoots) f.gunWait += 1 / COMBAT.shotsPerSecond;
   f.heat = clamp01(f.heat + DT / COMBAT.overheatSeconds);
   if (f.heat >= 1) f.overheated = COMBAT.overheatLock;
+  return shoots;
 }
 
-function fire(world: World, f: Fighter): void {
+export function fire(world: World, f: Fighter): void {
   const b = world.bullets.find((o) => !o.live);
   if (!b) return;
   const aim = assistedAim(world, f);
@@ -58,7 +65,9 @@ function fire(world: World, f: Fighter): void {
   b.owner = f.id;
   b.life = COMBAT.bulletLife;
   b.damage = COMBAT.damage * (f.doubleDamage > 0 ? 2 : 1);
+  b.lag = f.lag;
   b.live = true;
+  world.events.push({ type: 'shot', plane: f.id, x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz });
 }
 
 /** Straight ahead, or bent to a target that is almost lined up. Bots aim for themselves. */
@@ -69,7 +78,7 @@ function assistedAim(world: World, f: Fighter): Aim {
   motionOf(f, me);
   for (const other of world.fighters) {
     if (other.id === f.id || !other.alive) continue;
-    leadShot(me, motionOf(other, them), lead);
+    leadShot(me, motionOf(f.lag ? pastPlane(world, other.id, f.lag, was) : other, them), lead);
     if (lead.time > COMBAT.bulletLife) continue;
     const off = angleOff(f, lead);
     if (off < closest) {
@@ -81,8 +90,11 @@ function assistedAim(world: World, f: Fighter): Aim {
   return found ? best : f;
 }
 
-/** Moves bullets, testing the whole path of each against the path of every plane. */
-export function moveBullets(world: World): void {
+/**
+ * Moves bullets, testing the whole path of each against the path of every plane.
+ * `onHit` takes the health. Online clients leave it out, because only the server decides that.
+ */
+export function moveBullets(world: World, onHit?: typeof hurt): void {
   const { map } = world;
   for (const b of world.bullets) {
     if (!b.live) continue;
@@ -94,7 +106,14 @@ export function moveBullets(world: World): void {
     let victim: Fighter | null = null;
     for (const f of world.fighters) {
       if (!f.alive || f.id === b.owner) continue;
-      const when = timeOfHit(b.x - f.fromX, b.y - f.fromY, b.z - f.fromZ, x - f.x, y - f.y, z - f.z);
+      let when: number;
+      if (b.lag) {
+        pastPlane(world, f.id, b.lag + 1, was);
+        pastPlane(world, f.id, b.lag, wasNext);
+        when = timeOfHit(b.x - was.x, b.y - was.y, b.z - was.z, x - wasNext.x, y - wasNext.y, z - wasNext.z);
+      } else {
+        when = timeOfHit(b.x - f.fromX, b.y - f.fromY, b.z - f.fromZ, x - f.x, y - f.y, z - f.z);
+      }
       if (when < first) {
         first = when;
         victim = f;
@@ -117,8 +136,9 @@ export function moveBullets(world: World): void {
       break;
     }
 
-    if (victim) {
-      hurt(world, victim, b.damage, b.owner);
+    if (victim) b.live = false;
+    if (victim && onHit) {
+      onHit(world, victim, b.damage, b.owner);
       world.events.push({
         type: 'hit',
         victim: victim.id,
@@ -127,7 +147,6 @@ export function moveBullets(world: World): void {
         y: b.y + (y - b.y) * first,
         z: b.z + (z - b.z) * first,
       });
-      b.live = false;
     }
     b.x = x;
     b.y = y;
@@ -153,7 +172,7 @@ export function timeOfHit(ax: number, ay: number, az: number, bx: number, by: nu
 }
 
 /** Takes health but does not decide who is out. That happens once per tick, for everyone together. */
-function hurt(world: World, f: Fighter, amount: number, by: number): void {
+export function hurt(world: World, f: Fighter, amount: number, by: number): void {
   // Already finished by another bullet this tick
   if (f.health <= 0) return;
   const oldest = world.tick - SCORE.assistSeconds * TICK_RATE;

@@ -114,12 +114,23 @@ In those rounds the storm took 57 of 140 easy bots, 2 normal and no hard ones. T
 
 ## Phase 4: Online
 
-- [ ] Delay, jitter and packet-loss simulator, built first
-- [ ] Server, message checks, limits and protocol version
-- [ ] Rooms with 4-letter codes, links and host settings
-- [ ] Prediction, correction, interpolation and lag compensation
-- [ ] Compact binary snapshots, with traffic measured
-- [ ] Node 24, `/healthz`, waking message and room limit
+**Status (27 December 2026):** built and waiting for approval. Not yet on Render, and a real phone has not been tested.
+
+| Measured on the development computer | Result |
+|---|---|
+| Biggest correction in 22 s of browser play with 150 ms delay | 1.6 m, and 95% were practically zero |
+| Traffic from the server, per player in a full room | 3.6 KB/s, about 13 MB an hour, before network overhead |
+| Processor time for one full room, without network handling | About 0.3% of one core |
+| Server memory with 4 full rooms | About 62 MB |
+| Download, compressed | About 172 KB |
+
+- [x] Delay, jitter and packet-loss simulator, built first
+- [x] Server, message checks, limits and protocol version
+- [x] Rooms with 4-letter codes, links and host settings
+- [x] Prediction, correction, interpolation and lag compensation
+- [x] Compact binary snapshots, with traffic measured
+- [x] `/healthz`, waking message and room limit
+- [ ] Node 24, set on Render. Development so far used Node 22
 - [ ] First manual deploy to Render, done by you with [the guide](05-render-deployment.md)
 - [ ] CPU use measured on Render, to set the room limit and confirm the tick rate
 

@@ -1,6 +1,6 @@
 import { Vector3, type PerspectiveCamera, type WebGLRenderer } from 'three';
 import type { Aim } from '../sim/aim';
-import { COMBAT, ROUND, STORM } from '../sim/const';
+import { COMBAT, ROUND, stormTimes, type StormPace } from '../sim/const';
 import type { Room } from '../sim/room';
 import type { Fighter } from '../sim/state';
 import { gunsLocked, outsideStorm, timeOf } from '../sim/storm';
@@ -38,10 +38,11 @@ const minutes = (seconds: number): string => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-function stormText(time: number): string {
-  if (time < STORM.startAt) return `Storm in ${minutes(STORM.startAt - time)}`;
-  if (time < STORM.closedAt) return `Storm closes in ${minutes(STORM.closedAt - time)}`;
-  if (time < STORM.finalAt) return `Health drains in ${minutes(STORM.finalAt - time)}`;
+function stormText(time: number, pace: StormPace): string {
+  const { startAt, closedAt, finalAt } = stormTimes(pace);
+  if (time < startAt) return `Storm in ${minutes(startAt - time)}`;
+  if (time < closedAt) return `Storm closes in ${minutes(closedAt - time)}`;
+  if (time < finalAt) return `Health drains in ${minutes(finalAt - time)}`;
   return 'Everyone is losing health';
 }
 
@@ -142,7 +143,7 @@ export class Hud {
     const counting = room.phase === 'countdown';
     this.score(String(me.score));
     this.multiplier(`Next elimination x${multiplier}${world.leader === me.id ? ', leading' : ''}`);
-    this.stormClock(counting ? `Round ${room.round}` : stormText(time));
+    this.stormClock(counting ? `Round ${room.round}` : stormText(time, world.pace));
     this.count(counting ? String(Math.ceil(room.clock)) : time < 0.8 && flying ? 'Go!' : '');
     this.radar.draw(world, me.id, view, views);
     this.speed(String(Math.round(view.speed * 3.6)));
@@ -213,7 +214,7 @@ export class Hud {
     node.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) rotate(${turn.toFixed(2)}rad)`;
   }
 
-  debug(frameSeconds: number, workMs: number, renderer: WebGLRenderer): void {
+  debug(frameSeconds: number, workMs: number, renderer: WebGLRenderer, more = ''): void {
     this.frames++;
     this.slowest = Math.max(this.slowest, frameSeconds);
     this.since += frameSeconds;
@@ -225,7 +226,7 @@ export class Hud {
           `slowest frame ${(this.slowest * 1000).toFixed(0)} ms\n` +
           `script ${workMs.toFixed(1)} ms\n` +
           `${calls} draws, ${Math.round(triangles / 1000)}k triangles\n` +
-          `${renderer.domElement.width} x ${renderer.domElement.height}`,
+          `${renderer.domElement.width} x ${renderer.domElement.height}${more}`,
       );
     }
     this.frames = this.slowest = this.since = 0;

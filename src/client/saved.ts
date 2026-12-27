@@ -5,10 +5,12 @@ interface Saved {
   best: Record<string, number>;
   skill: BotSkill;
   muted: boolean;
+  /** The name used online. */
+  name: string;
 }
 
 const KEY = 'air-striker';
-const defaults: Saved = { best: {}, skill: 'normal', muted: false };
+const defaults: Saved = { best: {}, skill: 'normal', muted: false, name: '' };
 
 function load(): Saved {
   try {

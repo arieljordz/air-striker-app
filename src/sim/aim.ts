@@ -24,7 +24,7 @@ export function steerTowards(aim: Aim, plane: Plane): { x: number; y: number } {
   };
 }
 
-export function motionOf(p: Plane, out: Motion): Motion {
+export function motionOf(p: Pick<Plane, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'speed'>, out: Motion): Motion {
   const flat = Math.cos(p.pitch) * p.speed;
   out.x = p.x;
   out.y = p.y;

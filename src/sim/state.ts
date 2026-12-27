@@ -1,4 +1,4 @@
-import type { BOT_SKILL } from './const';
+import type { BOT_SKILL, StormPace } from './const';
 import type { Plane, PlaneInput } from './flight';
 import type { MapData, PickupKind } from './maps/types';
 import type { Rng } from './rng';
@@ -44,6 +44,8 @@ export interface Fighter extends Plane {
   /** Seconds until an overheated gun works again. */
   overheated: number;
   gunWait: number;
+  /** How many ticks behind this player sees everyone else. 0 for bots and in practice. */
+  lag: number;
   leftGun: boolean;
   /** Seconds of double damage left. */
   doubleDamage: number;
@@ -71,9 +73,12 @@ export interface Bullet extends Motion {
   owner: number;
   life: number;
   damage: number;
+  /** Targets are tested where they were this many ticks ago, which is where the shooter saw them. */
+  lag: number;
 }
 
 export type GameEvent =
+  | ({ type: 'shot'; plane: number } & Motion)
   | { type: 'hit'; victim: number; by: number; x: number; y: number; z: number }
   | { type: 'splash'; x: number; y: number; z: number; water: boolean }
   | { type: 'out'; victim: number; by: number | null; cause: 'shot' | 'crash' | 'storm'; points: number }
@@ -103,6 +108,9 @@ export interface World {
   /** Seconds until each pickup returns. 0 means it is there. */
   pickups: number[];
   storm: Storm;
+  pace: StormPace;
+  /** Where planes were lately. See past.ts. */
+  past: Float64Array;
   /** The flying plane with the most points, which wears the crown. */
   leader: number;
   /** Set when the round is decided. */

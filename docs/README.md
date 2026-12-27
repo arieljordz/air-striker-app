@@ -1,8 +1,8 @@
 # Air Striker: planning docs
 
-**Status:** Phases 1 (flight), 2 (combat) and 3 (full round) are approved. Phase 4 has not started.
+**Status:** Phases 1 (flight), 2 (combat) and 3 (full round) are approved. Phase 4 (online) is built and waiting for approval. It is not on Render yet.
 
-**To run it:** `npm install`, then `npm run dev`. Use `npm run dev:phone` to open it from a phone on the same Wi-Fi. `npm run check` runs every check. Press the backquote key, or add `?debug` to the address, to see the frame rate. Choose bot skill on the title screen.
+**To run it:** `npm install`, then `npm run dev`. Use `npm run dev:phone` to open it from a phone on the same Wi-Fi. `npm run check` runs every check. Press the backquote key, or add `?debug` to the address, to see the frame rate. Choose bot skill on the title screen. Online play works in both, with nothing else to start: open two tabs, or a tab and a phone.
 
 The game spec is [air striker game idea.md](../air%20striker%20game%20idea.md). These docs add to it and do not repeat it.
 

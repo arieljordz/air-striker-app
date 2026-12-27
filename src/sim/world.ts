@@ -1,12 +1,13 @@
 import { createBrain, thinkBot } from './bots';
-import { COMBAT, DT, PICKUPS } from './const';
+import { COMBAT, DT, PICKUPS, type StormPace } from './const';
 import { createPlane, idleInput, stepPlane, type PlaneInput } from './flight';
 import type { MapData } from './maps/types';
+import { createPast, rememberPlanes } from './past';
 import { createRng } from './rng';
 import { resolveEliminations } from './scoring';
 import { NOBODY, type BotSkill, type Fighter, type World } from './state';
 import { createStorm, gunsLocked, pickupReady, updateStorm } from './storm';
-import { createBullets, moveBullets, updateGun } from './weapons';
+import { createBullets, hurt, moveBullets, updateGun } from './weapons';
 
 export interface Entrant {
   name: string;
@@ -15,7 +16,13 @@ export interface Entrant {
 }
 
 /** `shift` moves everyone round the starting circle, so players do not always begin in the same place. */
-export function createWorld(map: MapData, seed: number, entrants: Entrant[], shift = 0): World {
+export function createWorld(
+  map: MapData,
+  seed: number,
+  entrants: Entrant[],
+  shift = 0,
+  pace: StormPace = 'normal',
+): World {
   const rng = createRng(seed);
   const world: World = {
     map,
@@ -25,6 +32,8 @@ export function createWorld(map: MapData, seed: number, entrants: Entrant[], shi
     bullets: createBullets(),
     pickups: map.pickups.map(() => 0),
     storm: createStorm(map, rng),
+    pace,
+    past: new Float64Array(),
     leader: NOBODY,
     over: false,
     events: [],
@@ -41,6 +50,7 @@ export function createWorld(map: MapData, seed: number, entrants: Entrant[], shi
       heat: 0,
       overheated: 0,
       gunWait: 0,
+      lag: 0,
       leftGun: false,
       doubleDamage: 0,
       lastHitBy: NOBODY,
@@ -57,6 +67,7 @@ export function createWorld(map: MapData, seed: number, entrants: Entrant[], shi
       fromZ: plane.z,
     };
   });
+  world.past = createPast(world.fighters);
   return world;
 }
 
@@ -77,7 +88,8 @@ export function stepWorld(world: World, inputs: readonly (PlaneInput | undefined
     f.fromZ = f.z;
     stepPlane(f, orders[i]!, map);
   });
-  moveBullets(world);
+  rememberPlanes(world);
+  moveBullets(world, hurt);
   const locked = gunsLocked(world);
   fighters.forEach((f, i) => {
     if (f.alive) updateGun(world, f, orders[i]!.fire && !locked);

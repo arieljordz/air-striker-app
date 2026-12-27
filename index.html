@@ -67,6 +67,7 @@
         <p id="result-score"></p>
         <div class="row">
           <button id="next-round" class="main" type="button">Next round</button>
+          <button id="to-room" class="plain" type="button">Room settings</button>
           <button id="to-menu" class="plain" type="button">Menu</button>
         </div>
         <p id="result-clock"></p>
@@ -79,15 +80,17 @@
 
     <main id="menu">
       <h1 id="name"></h1>
-      <fieldset id="skill">
+      <fieldset id="skill" class="choice">
         <legend>Bots</legend>
         <label><input type="radio" name="skill" value="easy" /><span>Easy</span></label>
         <label><input type="radio" name="skill" value="normal" /><span>Normal</span></label>
         <label><input type="radio" name="skill" value="hard" /><span>Hard</span></label>
       </fieldset>
       <p id="best"></p>
+      <p id="notice" role="status"></p>
       <div class="row">
         <button id="play" class="main" type="button">Practice</button>
+        <button id="play-friends" class="main" type="button">Play with friends</button>
         <button id="leave" class="plain" type="button">Leave round</button>
         <button id="sound" class="plain" type="button"></button>
       </div>
@@ -105,6 +108,51 @@
         <li>Hold Boost with your right thumb.</li>
       </ul>
     </main>
+
+    <section id="friends" class="sheet">
+      <h2>Play with friends</h2>
+      <label class="field">Your name <input id="pilot-name" type="text" maxlength="14" autocomplete="nickname" spellcheck="false" /></label>
+      <div class="row">
+        <button id="create-room" class="main" type="button">Create a room</button>
+        <form id="join-form" class="row">
+          <label class="field">or join with a code <input id="room-code" type="text" maxlength="4" size="5" autocomplete="off" autocapitalize="characters" spellcheck="false" /></label>
+          <button id="join-room" class="plain" type="submit">Join</button>
+        </form>
+      </div>
+      <p id="friends-status" role="status"></p>
+      <button id="friends-back" class="plain" type="button">Back</button>
+    </section>
+
+    <section id="lobby" class="sheet">
+      <div class="columns">
+        <div>
+          <p>Room code</p>
+          <h2 id="lobby-code"></h2>
+          <p id="lobby-status" role="status"></p>
+          <div class="row">
+            <button id="start-room" class="main" type="button">Start</button>
+            <button id="copy-link" class="plain" type="button">Copy invite link</button>
+            <button id="leave-room" class="plain" type="button">Leave</button>
+          </div>
+        </div>
+        <div>
+          <ol id="lobby-players"></ol>
+          <p>Coral Islands</p>
+          <fieldset class="choice">
+            <legend>Bots</legend>
+            <label><input type="radio" name="room-skill" value="easy" /><span>Easy</span></label>
+            <label><input type="radio" name="room-skill" value="normal" /><span>Normal</span></label>
+            <label><input type="radio" name="room-skill" value="hard" /><span>Hard</span></label>
+          </fieldset>
+          <fieldset class="choice">
+            <legend>Storm</legend>
+            <label><input type="radio" name="room-pace" value="slow" /><span>Slow</span></label>
+            <label><input type="radio" name="room-pace" value="normal" /><span>Normal</span></label>
+            <label><input type="radio" name="room-pace" value="fast" /><span>Fast</span></label>
+          </fieldset>
+        </div>
+      </div>
+    </section>
 
     <div id="rotate"><p>Rotate your phone to fly</p></div>
     <pre id="debug" hidden></pre>

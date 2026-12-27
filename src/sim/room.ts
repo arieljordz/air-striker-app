@@ -1,4 +1,4 @@
-import { DT, ROUND } from './const';
+import { DT, ROUND, type StormPace } from './const';
 import type { PlaneInput } from './flight';
 import type { MapData } from './maps/types';
 import { createRng, nextRandom, type Rng } from './rng';
@@ -10,6 +10,9 @@ export interface Room {
   map: MapData;
   entrants: Entrant[];
   rng: Rng;
+  pace: StormPace;
+  /** How far players are moved round the starting circle this round. */
+  shift: number;
   phase: 'countdown' | 'round' | 'results';
   /** Seconds left in the countdown or the results. */
   clock: number;
@@ -18,26 +21,30 @@ export interface Room {
   world: World;
 }
 
-export function createRoom(map: MapData, seed: number, entrants: Entrant[]): Room {
+export function createRoom(map: MapData, seed: number, entrants: Entrant[], pace: StormPace = 'normal'): Room {
   const rng = createRng(seed);
+  const { world, shift } = newWorld(map, rng, entrants, pace);
   return {
     map,
     entrants,
     rng,
+    pace,
+    shift,
     phase: 'countdown',
     clock: ROUND.countdownSeconds,
     round: 1,
-    world: newWorld(map, rng, entrants),
+    world,
   };
 }
 
-function newWorld(map: MapData, rng: Rng, entrants: Entrant[]): World {
+function newWorld(map: MapData, rng: Rng, entrants: Entrant[], pace: StormPace): { world: World; shift: number } {
   const seed = Math.floor(nextRandom(rng) * 2 ** 32);
-  return createWorld(map, seed, entrants, Math.floor(nextRandom(rng) * map.spawns.length));
+  const shift = Math.floor(nextRandom(rng) * map.spawns.length);
+  return { world: createWorld(map, seed, entrants, shift, pace), shift };
 }
 
 export function startNextRound(room: Room): void {
-  room.world = newWorld(room.map, room.rng, room.entrants);
+  Object.assign(room, newWorld(room.map, room.rng, room.entrants, room.pace));
   room.phase = 'countdown';
   room.clock = ROUND.countdownSeconds;
   room.round++;

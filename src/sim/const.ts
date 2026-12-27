@@ -134,6 +134,22 @@ export const STORM = {
   warnBefore: 10,
 } as const;
 
+/** Storm speeds a private room can choose. The normal one is used everywhere else. */
+export const STORM_PACE = {
+  slow: { startAt: 120, closedAt: 250, finalAt: 270 },
+  normal: { startAt: STORM.startAt, closedAt: STORM.closedAt, finalAt: STORM.finalAt },
+  fast: { startAt: 45, closedAt: 140, finalAt: 170 },
+} as const;
+export type StormPace = keyof typeof STORM_PACE;
+export const stormTimes = (pace: StormPace): (typeof STORM_PACE)[StormPace] => STORM_PACE[pace];
+
+export const LAG = {
+  /** Shots are judged by what the shooter saw, but never further back than 200 ms. */
+  maxTicks: 12,
+} as const;
+
+export const PICKUP_KINDS = ['repair', 'boost', 'double'] as const;
+
 export const SCORE = {
   elimination: 100,
   maxMultiplier: 5,

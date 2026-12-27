@@ -61,6 +61,20 @@ Development-only type packages (`@types/node`, `@types/three`, `@types/ws`, `@ty
 | 48 | Personal best | Kept for each place and bot skill. Rounds you leave early do not count |
 | 44 | Auto-fire on touch | On, and it pauses before the gun overheats. The setting to turn it off comes in Phase 7 |
 
+**Added while building Phase 4**
+
+| # | Point | Choice |
+|---|---|---|
+| 49 | New library | `ws`, the usual WebSocket library for Node |
+| 50 | Host settings | Bot skill and storm speed (slow, normal, fast). Place is fixed until there is a second one |
+| 51 | Joining during a round | The player waits in the room and flies in the next round |
+| 52 | All humans are out | The server finishes the round at 10 times speed, after 3 s |
+| 53 | Names | Up to 14 characters, with hidden and direction-changing characters removed. The word filter comes with the leaderboard |
+| 54 | Personal best online | Not saved. It is for practice only |
+| 55 | Pausing online | The menu opens, but the plane flies on without you |
+| 56 | Losing the connection | The player returns to the title and the old room code is kept. Taking the same seat back comes in Phase 5 |
+| 57 | Limits | 80 connections, 12 per address, 4 rooms unless `MAX_ROOMS` says otherwise. Rooms close after 15 idle minutes |
+
 ## Rounds and storm
 
 | # | Gap | Default |

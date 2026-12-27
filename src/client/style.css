@@ -56,7 +56,8 @@ button:focus-visible {
 
 /* Menu */
 
-#menu {
+#menu,
+.sheet {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -69,6 +70,10 @@ button:focus-visible {
 [data-screen='flying'] #menu,
 [data-screen='watching'] #menu,
 [data-screen='results'] #menu,
+[data-screen='friends'] #menu,
+[data-screen='lobby'] #menu,
+[data-screen='friends'] #hud,
+[data-screen='lobby'] #hud,
 [data-screen='title'] #hud,
 [data-screen='results'] #hud,
 [data-screen='paused'] #hud {
@@ -121,7 +126,7 @@ h1 {
   opacity: 0.6;
 }
 
-#skill {
+.choice {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -129,19 +134,19 @@ h1 {
   border: 0;
 }
 
-#skill legend {
+.choice legend {
   float: left;
   margin-right: 8px;
   font-size: 18px;
   font-weight: 700;
 }
 
-#skill input {
+.choice input {
   position: absolute;
   opacity: 0;
 }
 
-#skill span {
+.choice span {
   display: block;
   padding: 11px 18px;
   font-size: 17px;
@@ -151,12 +156,12 @@ h1 {
   cursor: pointer;
 }
 
-#skill input:checked + span {
+.choice input:checked + span {
   color: var(--ink);
   background: var(--cream);
 }
 
-#skill input:focus-visible + span {
+.choice input:focus-visible + span {
   outline: 4px solid #fff;
   outline-offset: 3px;
 }
@@ -754,4 +759,132 @@ body:not(.touch) #board-button {
 
 .touch #gauges b {
   font-size: 20px;
+}
+
+/* Playing with friends */
+
+/* Sits at the bottom, yet its top can still be scrolled to when it is taller than the screen */
+.sheet::before {
+  content: '';
+  margin-top: auto;
+}
+
+.sheet {
+  justify-content: flex-start;
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+  font-size: 18px;
+}
+
+body:not([data-screen='friends']) #friends,
+body:not([data-screen='lobby']) #lobby,
+[data-screen='paused'] #play-friends,
+.online #skip,
+.online #next-round,
+#notice:empty,
+#friends-status:empty,
+[hidden] {
+  display: none !important;
+}
+
+.sheet h2 {
+  font-size: clamp(38px, min(7vw, 15vh), 84px);
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-shadow: 0.045em 0.045em 0 var(--coral);
+}
+
+#lobby-code {
+  font-size: clamp(56px, min(12vw, 24vh), 140px);
+  letter-spacing: 0.04em;
+}
+
+.field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-weight: 700;
+}
+
+input[type='text'] {
+  min-height: 48px;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 20px;
+  color: var(--ink);
+  background: var(--cream);
+  border: 0;
+  border-radius: 12px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+input[type='text']:focus-visible {
+  outline: 4px solid #fff;
+  outline-offset: 3px;
+}
+
+#pilot-name {
+  width: 12em;
+}
+
+#room-code {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+.main:disabled {
+  opacity: 0.6;
+}
+
+#friends-status,
+#notice {
+  max-width: 34em;
+}
+
+.columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: clamp(16px, 5vw, 80px);
+}
+
+.columns > div {
+  display: grid;
+  gap: clamp(8px, 2vh, 16px);
+}
+
+#lobby-players {
+  columns: 2;
+  padding-left: 1.4em;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+@media (max-height: 480px) and (min-width: 600px) {
+  .columns {
+    flex-wrap: nowrap;
+    gap: 20px;
+  }
+
+  .columns > div {
+    flex: 1 1 0;
+  }
+
+  #lobby .main {
+    padding-inline: 28px;
+  }
+}
+
+.choice input:disabled + span {
+  cursor: default;
+}
+
+.choice input:disabled:not(:checked) + span {
+  opacity: 0.55;
 }

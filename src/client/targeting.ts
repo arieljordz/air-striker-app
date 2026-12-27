@@ -16,15 +16,22 @@ const them = createMotion();
 const lead = createLead();
 const found: Target = { lead: createLead(), off: 0, locked: false };
 
-/** The enemy in range that is closest to the nose, and where to point to hit it. */
-export function findTarget(world: World, f: Fighter): Target | null {
+/**
+ * The enemy in range that is closest to the nose, and where to point to hit it.
+ * `ahead` moves enemies along their course by that many seconds, for slow connections.
+ */
+export function findTarget(world: World, f: Fighter, ahead = 0): Target | null {
   if (!f.alive) return null;
   motionOf(f, me);
   found.off = SHOW_WITHIN;
   let any = false;
   for (const other of world.fighters) {
     if (other.id === f.id || !other.alive) continue;
-    leadShot(me, motionOf(other, them), lead);
+    motionOf(other, them);
+    them.x += them.vx * ahead;
+    them.y += them.vy * ahead;
+    them.z += them.vz * ahead;
+    leadShot(me, them, lead);
     const off = angleOff(f, lead);
     if (lead.time > COMBAT.bulletLife || off >= found.off) continue;
     found.off = off;

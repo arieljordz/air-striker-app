@@ -103,3 +103,4 @@ One `scores` table: id, name, score, eliminations, map, mode, time. Indexed by m
 - Objects are created at load and reused. None are created per frame.
 - Quality drops in steps: resolution, particles, view distance. It recovers slowly to avoid flicker.
 - A hidden debug overlay shows fps, draw calls, delay and correction size from Phase 1 onwards.
+- In development, `?debug&lag=150&jitter=30&loss=2` in the page address shows it and pretends the connection is bad.

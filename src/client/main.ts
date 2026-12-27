@@ -1,6 +1,7 @@
 import { Scene, WebGLRenderer } from 'three';
-import { APP_NAME } from '../shared/app';
-import { BOT_SKILL, COMBAT, DT, STORM } from '../sim/const';
+import { APP_NAME, BOT_NAMES } from '../shared/app';
+import { readCode, type RoundInfo } from '../shared/protocol';
+import { BOT_SKILL, COMBAT, DT, STORM, stormTimes } from '../sim/const';
 import { idleInput, type PlaneInput } from '../sim/flight';
 import { coralIslands } from '../sim/maps/coral-islands';
 import { multiplierOf } from '../sim/scoring';
@@ -11,7 +12,9 @@ import { ChaseCamera } from './camera';
 import { Controls } from './controls';
 import { Effects } from './effects';
 import { Fleet } from './fleet';
+import { Friends } from './friends';
 import { Hud } from './hud';
+import { OnlineLink } from './online-link';
 import { PICKUP_COLOURS, PickupModels } from './pickup-models';
 import { openPractice, type RoomLink } from './room-link';
 import { bestScore, offerScore, save, saved } from './saved';
@@ -23,16 +26,18 @@ import { findTarget, type Target } from './targeting';
 import './style.css';
 
 /** `flying` covers the countdown too. `watching` is after the player is out, `results` after the round. */
-type Screen = 'title' | 'flying' | 'watching' | 'results' | 'paused';
+type Screen = 'title' | 'friends' | 'lobby' | 'flying' | 'watching' | 'results' | 'paused';
 
-const BOT_NAMES = ['Biscuit', 'Marmalade', 'Domino', 'Pepper', 'Waffles', 'Comet', 'Tumbleweed'];
 const PICKUP_TEXT = { repair: 'Repaired', boost: 'Full boost', double: 'Double damage' };
 /** Seconds to watch a plane fall, or a win, before moving on. */
 const END_DELAY = 1.6;
 const MAX_TICKS_PER_FRAME = 6;
+/** Online, time goes on without this device, so it catches up further after a slow frame. */
+const MAX_TICKS_ONLINE = 30;
 /** Ticks per frame while skipping to the results. */
 const SKIP_TICKS = 400;
 const map = coralIslands;
+const IDLE_INPUT = idleInput();
 const VICTORY_INPUT = { ...idleInput(), steerX: 0.3, steerY: 0.12 };
 
 document.title = APP_NAME;
@@ -85,13 +90,12 @@ let autoFireResting = false;
 let target: Target | null = null;
 let outsideFor = 0;
 let killedBy: number | null = null;
-const gunWaits = new Float64Array(8);
 
 const world = (): World => link?.room.world ?? titleWorld;
 const playerId = (): number => link?.me ?? 0;
 const player = (): Fighter => world().fighters[playerId()]!;
 const viewOf = (id: number) => fleet.view(id);
-const nameOf = (id: number): string => world().fighters[id]!.name;
+const nameOf = (id: number): string => (id === playerId() ? 'You' : world().fighters[id]!.name);
 const controls = new Controls(stage, player, pause);
 
 function newTitleWorld(): World {
@@ -101,6 +105,7 @@ function newTitleWorld(): World {
 function setScreen(next: Screen): void {
   screen = next;
   document.body.dataset.screen = next;
+  document.body.classList.toggle('online', !!link?.online);
   resize();
   playButton.textContent = next === 'paused' ? 'Keep flying' : 'Practice';
 }
@@ -117,11 +122,52 @@ function enterWorld(): void {
   effects.clear();
   fleet.reset(world());
   hud.clearFeed();
-  gunWaits.fill(0);
   chase.snap(player());
 }
 
+// Playing with friends
+
+const friends = new Friends({
+  onRoom: () => {
+    dropRound();
+    setScreen('lobby');
+  },
+  onRound: (start: RoundInfo) => {
+    if (link instanceof OnlineLink) link.begin(start);
+    else link = new OnlineLink(start, map, (bytes) => friends.send(bytes));
+    enterRound();
+  },
+  onBytes: (bytes) => {
+    if (link instanceof OnlineLink) link.receive(bytes);
+  },
+  onSkipping: () => {
+    if (link instanceof OnlineLink) link.skipping = true;
+  },
+  onNotice: (text) => hud.toast(text),
+  onGone: (why) => {
+    leave();
+    byId('notice').textContent = why;
+  },
+});
+
+function openFriends(): void {
+  byId('notice').textContent = '';
+  setScreen('friends');
+  friends.focus();
+}
+
+/** Stops the current round, if any, and brings back the title scene. */
+function dropRound(): void {
+  if (!link) return;
+  link = null;
+  controls.stop();
+  showBoard(false);
+  titleWorld = newTitleWorld();
+  enterWorld();
+}
+
 function startPractice(): void {
+  byId('notice').textContent = '';
   link = openPractice(map, Date.now(), 'You', BOT_NAMES.map((name) => ({ name, bot: skill })));
   enterRound();
 }
@@ -155,13 +201,10 @@ function resume(): void {
 }
 
 function leave(): void {
-  link = null;
-  controls.stop();
-  titleWorld = newTitleWorld();
-  showBoard(false);
+  friends.leave();
+  dropRound();
   showBest();
   setScreen('title');
-  enterWorld();
 }
 
 /** Works on Android. iPhones refuse, which is fine: the rotate screen covers them. */
@@ -207,7 +250,7 @@ function watchNext(step: 1 | -1): void {
 }
 
 function skip(): void {
-  if (screen !== 'watching') return;
+  if (screen !== 'watching' || link?.online) return;
   skipping = true;
   skipButton.disabled = true;
   skipButton.textContent = 'Skipping...';
@@ -221,17 +264,23 @@ function showResults(): void {
   const winners = w.fighters.filter((f) => f.place === 1);
   const title = me.place !== 1 ? `You finished ${ordinal(me.place)}` : winners.length > 1 ? 'Shared win!' : 'You win!';
   byId('result-title').textContent = title;
-  const isBest = offerScore(map.id, skill, me.score);
-  const best = bestScore(map.id, skill);
-  byId('result-score').textContent = isBest
-    ? `${me.score} points. New personal best!`
-    : `${me.score} points.${best ? ` Your best is ${best}.` : ''}`;
+  byId('result-score').textContent = scoreText(me.score);
+  byId('to-menu').textContent = link!.online ? 'Leave room' : 'Menu';
+  byId('to-room').hidden = !link!.online || !friends.isHost;
   fillScoreboard(resultBody, w, me.id);
   controls.stop();
   showBoard(false);
   setScreen('results');
-  nextButton.focus();
+  if (!link!.online) nextButton.focus();
   if (winners[0]?.alive && subject !== winners[0].id) follow(winners[0].id);
+}
+
+/** Personal bests are for practice, where nobody can help. */
+function scoreText(score: number): string {
+  if (link!.online) return `${score} points.`;
+  if (offerScore(map.id, skill, score)) return `${score} points. New personal best!`;
+  const best = bestScore(map.id, skill);
+  return `${score} points.${best ? ` Your best is ${best}.` : ''}`;
 }
 
 function showBoard(open: boolean): void {
@@ -273,6 +322,16 @@ nextButton.addEventListener('click', () => {
   if (link) enterRound();
 });
 byId('to-menu').addEventListener('click', leave);
+byId('to-room').addEventListener('click', () => friends.backToRoom());
+byId('play-friends').addEventListener('click', openFriends);
+byId('friends-back').addEventListener('click', leave);
+byId('leave-room').addEventListener('click', leave);
+// A tap is needed to go full screen, and joining is the last one before the host starts
+for (const id of ['create-room', 'join-room']) {
+  byId(id).addEventListener('click', () => {
+    if (coarse.matches) void goFullscreen();
+  });
+}
 byId('watch-next').addEventListener('click', () => watchNext(1));
 skipButton.addEventListener('click', skip);
 byId('pause').addEventListener('click', pause);
@@ -283,6 +342,8 @@ for (const type of ['pointerdown', 'pointerup', 'keydown']) addEventListener(typ
 
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Escape' && screen === 'friends') leave();
+  if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
   if (e.code === 'KeyM' && !e.repeat) toggleSound();
   if (e.code === 'Escape') pause();
   if (e.code === 'Tab' && (screen === 'flying' || screen === 'watching')) {
@@ -316,7 +377,7 @@ function resize(): void {
   renderer.setSize(width, height);
   chase.camera.aspect = width / Math.max(1, height);
   // Keeps the title plane clear of the name
-  if (screen === 'title') chase.camera.setViewOffset(width, height, -width * 0.24, height * 0.16, width, height);
+  if (!link) chase.camera.setViewOffset(width, height, -width * 0.24, height * 0.16, width, height);
   else chase.camera.clearViewOffset();
   chase.camera.updateProjectionMatrix();
 }
@@ -326,10 +387,12 @@ new ResizeObserver(resize).observe(stage);
 
 function playerInput(): PlaneInput {
   if (screen === 'results') return VICTORY_INPUT;
+  // Online rounds go on behind the menu
+  if (screen === 'paused') return IDLE_INPUT;
   const me = player();
   const input = controls.update(DT);
   me.touch = controls.mode === 'touch';
-  target = findTarget(world(), me);
+  target = findTarget(world(), me, link!.ahead);
   if (me.touch) {
     // Auto-fire rests before the gun overheats, as a careful player would
     if (me.heat > 0.88) autoFireResting = true;
@@ -371,6 +434,12 @@ function tick(): void {
     enterRound();
     return;
   }
+  if (link.cut) {
+    link.cut = false;
+    effects.clear();
+    fleet.reset(world());
+    if (room.phase === 'results') overFor = END_DELAY;
+  }
   if (wasCounting) {
     countDown(clockBefore, room.clock);
     return;
@@ -379,7 +448,6 @@ function tick(): void {
     showEvent(e);
     tellPlayer(e);
   }
-  hearGuns(room.world);
   if (room.phase === 'round') {
     warnOfStorm(time, timeOf(room.world));
     if (!room.world.fighters[subject]!.alive) downFor += DT;
@@ -399,14 +467,15 @@ function countDown(from: number, to: number): void {
 }
 
 function warnOfStorm(from: number, to: number): void {
+  const { startAt, finalAt } = stormTimes(world().pace);
   const crossed = (time: number): boolean => from < time && to >= time;
   const warn = (text: string): void => {
     hud.toast(text);
     sound.stormWarning();
   };
-  if (crossed(STORM.startAt - STORM.warnBefore)) warn(`Storm in ${STORM.warnBefore} seconds`);
-  if (crossed(STORM.startAt)) warn('The storm is closing in');
-  if (crossed(STORM.finalAt)) warn('Every plane is losing health');
+  if (crossed(startAt - STORM.warnBefore)) warn(`Storm in ${STORM.warnBefore} seconds`);
+  if (crossed(startAt)) warn('The storm is closing in');
+  if (crossed(finalAt)) warn('Every plane is losing health');
   const me = player();
   if (!me.alive || !outsideStorm(world().storm, me.x, me.z)) {
     outsideFor = 0;
@@ -417,14 +486,6 @@ function warnOfStorm(from: number, to: number): void {
     outsideFor = 1.2;
   }
   outsideFor -= DT;
-}
-
-/** A gun has fired when its wait until the next shot goes up. */
-function hearGuns(w: World): void {
-  for (const f of w.fighters) {
-    if (f.alive && f.gunWait > gunWaits[f.id]!) sound.shot(f.id === subject, chase.camera, f.x, f.y, f.z);
-    gunWaits[f.id] = f.gunWait;
-  }
 }
 
 fleet.onExplode = (x, y, z) => {
@@ -446,6 +507,9 @@ function showEvent(e: GameEvent): void {
 function tellPlayer(e: GameEvent): void {
   const me = playerId();
   switch (e.type) {
+    case 'shot':
+      sound.shot(e.plane === subject, chase.camera, e.x, e.y, e.z);
+      break;
     case 'hit':
       if (e.by === me) {
         hud.confirmHit();
@@ -506,7 +570,7 @@ function draw(alpha: number, dt: number, time: number): void {
   const followed = w.fighters[subject]!;
   const view = fleet.view(subject);
   if (followed.alive) {
-    chase.orbit = screen === 'title' ? 2.6 : screen === 'results' ? chase.orbit + dt * 0.5 : 0;
+    chase.orbit = !link ? 2.6 : screen === 'results' ? chase.orbit + dt * 0.5 : 0;
     chase.update(view, followed.boosting, dt);
   } else {
     chase.watch(view, dt);
@@ -529,7 +593,9 @@ function drawHud(): void {
   const followed = w.fighters[subject]!;
   const aim = flying && controls.mode === 'mouse' ? controls.aim : null;
   hud.update(room, followed, flying, viewOf, chase.camera, aim, flying ? target : null, multiplierOf(followed));
-  if (screen === 'watching') byId('watched').textContent = `Watching ${followed.name}`;
+  if (screen === 'watching') {
+    byId('watched').textContent = link!.skipping ? 'Finishing the round quickly...' : `Watching ${followed.name}`;
+  }
   if (boardOpen) fillScoreboard(boardBody, w, playerId());
 }
 
@@ -543,14 +609,14 @@ function frame(now: number): void {
   last = now;
   const started = performance.now();
   // In portrait, flying waits behind the rotate screen
-  const running = screen !== 'paused' && !(portraitPhone.matches && screen === 'flying');
+  const running = link?.online || (screen !== 'paused' && !(portraitPhone.matches && screen === 'flying'));
   if (running) {
     clock += elapsed;
     if (skipping) {
       skipAhead();
       owed = 0;
     } else {
-      owed = Math.min(owed + elapsed, MAX_TICKS_PER_FRAME * DT);
+      owed = Math.min(owed + elapsed, (link?.online ? MAX_TICKS_ONLINE : MAX_TICKS_PER_FRAME) * DT);
       while (owed >= DT) {
         tick();
         owed -= DT;
@@ -566,8 +632,12 @@ function frame(now: number): void {
     skipButton.disabled = false;
     skipButton.textContent = 'Skip to results';
   }
-  hud.debug(elapsed, performance.now() - started, renderer);
+  hud.debug(elapsed, performance.now() - started, renderer, link instanceof OnlineLink ? onlineDebug(link) : '');
 }
+
+const onlineDebug = ({ health }: OnlineLink): string =>
+  `\nconfirmed after ${Math.round(health.confirmTicks * DT * 1000)} ms\n` +
+  `others ${Math.round(health.viewDelay * DT * 1000)} ms ago\ncorrection ${health.correction.toFixed(1)} m`;
 
 setScreen('title');
 showBest();
@@ -576,7 +646,13 @@ enterWorld();
 resize();
 requestAnimationFrame(frame);
 
+const invited = readCode(new URLSearchParams(location.search).get('room'));
+if (invited) {
+  openFriends();
+  friends.invite(invited);
+}
+
 if (import.meta.env.DEV) {
   // For browser checks in development only. Left out of the real build.
-  Object.assign(window, { airStriker: { world, room: () => link?.room, controls, renderer, tick, draw, drawHud, sound } });
+  Object.assign(window, { airStriker: { world, link: () => link, room: () => link?.room, controls, renderer, tick, draw, drawHud, sound } });
 }

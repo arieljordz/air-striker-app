@@ -1,4 +1,4 @@
-import { STORM } from '../sim/const';
+import { STORM, stormTimes } from '../sim/const';
 import type { World } from '../sim/state';
 import { outsideStorm, pickupReady, timeOf } from '../sim/storm';
 import type { PlaneView } from './camera';
@@ -61,7 +61,7 @@ export class Radar {
       circle(storm.x, storm.z, storm.radius);
       ctx.fill('evenodd');
     }
-    if (timeOf(world) >= STORM.startAt - STORM.warnBefore) {
+    if (timeOf(world) >= stormTimes(world.pace).startAt - STORM.warnBefore) {
       ctx.setLineDash([9, 7]);
       ctx.lineWidth = 4;
       ctx.strokeStyle = '#fff';

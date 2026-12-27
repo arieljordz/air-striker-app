@@ -12,15 +12,19 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build:client": "vite build",
+    "build:server": "vite build --ssr src/server/index.ts --outDir dist/server",
+    "start": "node dist/server/index.js",
     "preview": "vite preview",
-    "check": "npm run typecheck && npm test && npm run build:client"
+    "check": "npm run typecheck && npm test && npm run build:client && npm run build:server"
   },
   "dependencies": {
-    "three": "^0.188.0"
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "@types/three": "^0.188.0",
+    "@types/ws": "^8.18.2",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
