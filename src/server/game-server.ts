@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
@@ -6,24 +6,33 @@ import {
   cleanName,
   CODE_LENGTH,
   CODE_LETTERS,
+  DEFAULT_SETTINGS,
   MAX_MESSAGE,
+  MOVED,
   PROTOCOL,
   readClientMessage,
   readInputs,
+  SEATS,
   SOCKET_PATH,
   type ClientMessage,
+  type MapName,
   type Refusal,
   type ServerMessage,
 } from '../shared/protocol';
 import { DT } from '../sim/const';
 import { GameRoom, type Member } from './game-room';
 import { addressOf, Allowance, originAllowed } from './limits';
+import { Matchmaker, type Group } from './matchmaker';
 
 export interface ServerOptions {
   /** Page addresses that may connect. Empty means only pages from this same host. */
   origins: string[];
   maxRooms: number;
   behindProxy: boolean;
+  /** Milliseconds to look for players before bots fill the rest. */
+  matchWait?: number;
+  /** Milliseconds a seat is kept during play after the connection drops. */
+  holdSeat?: number;
 }
 
 const MAX_CONNECTIONS = 80;
@@ -33,6 +42,8 @@ const GONE_AFTER = 15_000;
 const HELLO_WITHIN = 10_000;
 /** A room nobody has started for this long is closed, so forgotten tabs do not hold a place. */
 const IDLE_ROOM = 15 * 60_000;
+/** Seats are kept longer in the room screen, where people switch apps to invite friends. */
+const HOLD_IN_LOBBY = 5 * 60_000;
 const MAX_WRONG_CODES = 10;
 /** Stop sending to a connection this far behind, in bytes. */
 const MAX_BACKLOG = 256 * 1024;
@@ -42,10 +53,21 @@ const MOST_OWED = 0.15;
 const BAD_MESSAGE = 1008;
 const RESTARTING = 1012;
 
+/** A player, who may be between connections. */
+interface Session {
+  /** Known only to this player. Whoever has it gets the seat. */
+  key: string;
+  member: Member;
+  client: Client | null;
+  room: GameRoom | null;
+  awaySince: number;
+  /** The match just left, so Find match does not lead straight back to the same round. */
+  avoid: { room: GameRoom; round: number } | null;
+}
+
 interface Client {
   socket: WebSocket;
-  member: Member | null;
-  room: GameRoom | null;
+  session: Session | null;
   rtt: number;
   pingSent: number;
   lastHeard: number;
@@ -62,6 +84,9 @@ export class GameServer {
   private readonly perAddress = new Map<string, number>();
   private readonly rooms = new Map<string, GameRoom>();
   private readonly idleSince = new Map<GameRoom, number>();
+  private readonly sessions = new Map<string, Session>();
+  private readonly matchmaker: Matchmaker;
+  private matchTimer: NodeJS.Timeout | null = null;
   private readonly housekeeping: NodeJS.Timeout;
   private nextId = 1;
   private closing = false;
@@ -83,6 +108,7 @@ export class GameServer {
     private readonly http: Server,
     private readonly options: ServerOptions,
   ) {
+    this.matchmaker = new Matchmaker(SEATS, options.matchWait ?? 15_000);
     http.on('upgrade', this.onUpgrade);
     this.housekeeping = setInterval(() => this.tidy(), PING_EVERY);
     this.housekeeping.unref();
@@ -96,6 +122,7 @@ export class GameServer {
       players: this.clients.size,
       rooms: this.rooms.size,
       playing,
+      lookingForMatch: this.matchmaker.size,
       maxRooms: this.options.maxRooms,
       memoryMb: Math.round(process.memoryUsage.rss() / 1e6),
       lastTenSeconds: this.load,
@@ -116,7 +143,8 @@ export class GameServer {
   stop(): void {
     clearInterval(this.housekeeping);
     if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
+    if (this.matchTimer) clearTimeout(this.matchTimer);
+    this.timer = this.matchTimer = null;
     this.http.off('upgrade', this.onUpgrade);
     for (const c of this.clients) c.socket.close(RESTARTING);
     this.sockets.close();
@@ -143,8 +171,7 @@ export class GameServer {
     const now = performance.now();
     const c: Client = {
       socket,
-      member: null,
-      room: null,
+      session: null,
       rtt: 0,
       pingSent: 0,
       lastHeard: now,
@@ -166,7 +193,7 @@ export class GameServer {
     });
     socket.on('error', () => socket.terminate());
     socket.on('close', () => {
-      this.leave(c);
+      this.lose(c);
       this.clients.delete(c);
       const left = this.perAddress.get(address)! - 1;
       if (left) this.perAddress.set(address, left);
@@ -197,37 +224,32 @@ export class GameServer {
     if (c.socket.readyState !== c.socket.OPEN) return;
     const now = performance.now();
     c.lastHeard = now;
-    if (!(isBinary ? c.inputs : c.texts).take(now)) return c.socket.close(BAD_MESSAGE, 'too fast');
+    if (!(isBinary ? c.inputs : c.texts).take(now)) return this.kick(c, 'too fast');
     if (isBinary) {
       const packet = readInputs(data as Buffer);
-      if (!packet) return c.socket.close(BAD_MESSAGE, 'bad input');
-      if (c.member) c.room?.input(c.member.id, packet);
+      if (!packet) return this.kick(c, 'bad input');
+      c.session?.room?.input(c.session.member.id, packet);
       return;
     }
     const message = readClientMessage((data as Buffer).toString('utf8'));
-    if (!message) return c.socket.close(BAD_MESSAGE, 'bad message');
+    if (!message) return this.kick(c, 'bad message');
     this.obey(c, message);
   }
 
   private obey(c: Client, message: ClientMessage): void {
     if (message.t === 'hello') {
-      if (c.member) return;
+      if (c.session) return;
       if (message.v !== PROTOCOL) {
         this.tell(c, { t: 'reload' });
         c.socket.close(1000);
         return;
       }
-      c.member = {
-        id: this.nextId++,
-        name: cleanName(message.name),
-        send: (m) => this.send(c, m),
-        rtt: () => c.rtt,
-      };
-      this.tell(c, { t: 'welcome' });
+      this.greet(c, message.name, message.key);
       return;
     }
-    const { member, room } = c;
-    if (!member) return c.socket.close(BAD_MESSAGE, 'hello first');
+    const { session } = c;
+    if (!session) return this.kick(c, 'hello first');
+    const { member, room } = session;
     switch (message.t) {
       case 'create': {
         if (room) return;
@@ -235,23 +257,29 @@ export class GameServer {
         if (this.rooms.size >= this.options.maxRooms) return this.refuse(c, 'busy');
         const made = new GameRoom(this.newCode(), message.settings, () => randomInt(2 ** 32));
         this.rooms.set(made.code, made);
-        this.enter(c, made);
+        this.enter(session, made);
+        return;
+      }
+      case 'find': {
+        if (room) return;
+        if (this.closing) return this.refuse(c, 'closing');
+        this.find(session, message);
         return;
       }
       case 'join': {
         if (room) return;
         const wanted = this.rooms.get(message.code);
-        if (!wanted) {
+        if (!wanted || wanted.open) {
           // Slows down anyone trying every code
-          if (++c.wrongCodes >= MAX_WRONG_CODES) return c.socket.close(BAD_MESSAGE, 'too many codes');
+          if (++c.wrongCodes >= MAX_WRONG_CODES) return this.kick(c, 'too many codes');
           return this.refuse(c, 'no-room');
         }
         if (wanted.full) return this.refuse(c, 'full');
-        this.enter(c, wanted);
+        this.enter(session, wanted);
         return;
       }
       case 'leave':
-        this.leave(c);
+        this.leave(session);
         return;
       default:
         if (!room?.isHost(member)) return;
@@ -268,17 +296,126 @@ export class GameServer {
     this.tell(c, { t: 'refused', why });
   }
 
-  private enter(c: Client, room: GameRoom): void {
-    c.room = room;
-    room.add(c.member!);
+  // Players
+
+  /** Gives a returning player their seat back, or makes a new player. */
+  private greet(c: Client, name: string, key: string | undefined): void {
+    const known = key ? this.sessions.get(key) : undefined;
+    if (known?.room) {
+      const old = known.client;
+      if (old) {
+        old.session = null;
+        old.socket.close(MOVED);
+      }
+      known.client = c;
+      c.session = known;
+      this.tell(c, { t: 'welcome', key: known.key, back: true });
+      known.room.back(known.member.id);
+      return;
+    }
+    const session: Session = {
+      key: randomBytes(16).toString('base64url'),
+      member: {
+        id: this.nextId++,
+        name: cleanName(name),
+        send: (m) => session.client && this.send(session.client, m),
+        rtt: () => session.client?.rtt ?? 0,
+      },
+      client: c,
+      room: null,
+      awaySince: 0,
+      avoid: null,
+    };
+    this.sessions.set(session.key, session);
+    c.session = session;
+    this.tell(c, { t: 'welcome', key: session.key, back: false });
   }
 
-  private leave(c: Client): void {
-    const { room, member } = c;
-    if (!room || !member) return;
-    c.room = null;
+  /** The connection is gone. In a room, the seat is kept for a while. */
+  private lose(c: Client): void {
+    const { session } = c;
+    if (!session) return;
+    c.session = null;
+    session.client = null;
+    if (!session.room) return this.forget(session);
+    session.awaySince = performance.now();
+    session.room.away(session.member.id);
+  }
+
+  private forget(session: Session): void {
+    this.leave(session);
+    this.sessions.delete(session.key);
+  }
+
+  /** For anyone breaking the rules. Their seat is not kept. */
+  private kick(c: Client, why: string): void {
+    if (c.session) this.forget(c.session);
+    c.session = null;
+    c.socket.close(BAD_MESSAGE, why);
+  }
+
+  private enter(session: Session, room: GameRoom): void {
+    session.room = room;
+    session.avoid = null;
+    room.add(session.member);
+  }
+
+  private leave(session: Session): void {
+    const { room, member } = session;
+    if (this.matchmaker.has(member.id)) {
+      this.matchmaker.remove(member.id);
+      this.arrange();
+    }
+    if (!room) return;
+    session.room = null;
+    if (room.open) session.avoid = { room, round: room.round };
     room.remove(member.id);
     if (!room.members.length) this.close(room);
+  }
+
+  // Finding a match
+
+  /** A match that is on has free seats and real players, so it comes before waiting for a new one. */
+  private find(session: Session, wish: { modes: string[]; maps: MapName[] }): void {
+    const { avoid } = session;
+    const possible = [...this.rooms.values()]
+      .filter((r) => r.open && !r.full && wish.maps.includes(r.map))
+      .sort((a, b) => b.members.length - a.members.length);
+    const wanted = possible.find((r) => r !== avoid?.room || r.round !== avoid.round);
+    const noSpace = this.rooms.size >= this.options.maxRooms;
+    const room = wanted ?? (noSpace ? possible[0] : undefined);
+    if (room) return this.enter(session, room);
+    if (noSpace) return this.refuse(session.client!, 'busy');
+    this.matchmaker.add(session.member.id, wish, performance.now());
+    this.arrange();
+  }
+
+  /** Starts every group that is ready, tells the others how it is going, and looks again when needed. */
+  private arrange(): void {
+    if (this.matchTimer) clearTimeout(this.matchTimer);
+    this.matchTimer = null;
+    const now = performance.now();
+    for (let group = this.matchmaker.next(now); group; group = this.matchmaker.next(now)) this.startMatch(group);
+    for (const s of this.sessions.values()) {
+      const status = s.client && this.matchmaker.statusOf(s.member.id, now);
+      if (status) this.tell(s.client!, { t: 'waiting', players: status.players, seconds: Math.ceil(status.wait / 1000) });
+    }
+    const wait = this.matchmaker.untilNext(now);
+    if (wait !== null) this.matchTimer = setTimeout(() => this.arrange(), wait + 5);
+  }
+
+  private startMatch({ ids, map }: Group): void {
+    const players = [...this.sessions.values()].filter((s) => ids.includes(s.member.id));
+    if (this.closing || this.rooms.size >= this.options.maxRooms) {
+      for (const s of players) if (s.client) this.refuse(s.client, this.closing ? 'closing' : 'busy');
+      return;
+    }
+    const settings = { ...DEFAULT_SETTINGS, map: map as MapName };
+    const room = new GameRoom(this.newCode(), settings, () => randomInt(2 ** 32), true);
+    this.rooms.set(room.code, room);
+    for (const s of players) this.enter(s, room);
+    room.start();
+    this.keepTime();
   }
 
   private close(room: GameRoom): void {
@@ -323,22 +460,40 @@ export class GameServer {
     const now = performance.now();
     for (const c of this.clients) {
       const silent = now - c.lastHeard > GONE_AFTER;
-      const shy = !c.member && now - c.since > HELLO_WITHIN;
+      const shy = !c.session && now - c.since > HELLO_WITHIN;
       if (silent || shy) c.socket.terminate();
       else this.ping(c);
     }
+    for (const s of [...this.sessions.values()]) {
+      if (s.client || !s.room) continue;
+      const hold = s.room.playing ? (this.options.holdSeat ?? 30_000) : HOLD_IN_LOBBY;
+      if (now - s.awaySince > hold) this.forget(s);
+    }
     for (const room of [...this.rooms.values()]) {
       if (room.playing) {
+        for (const id of room.idlers()) this.dismiss((s) => s.member.id === id);
         this.idleSince.delete(room);
         continue;
       }
       const since = this.idleSince.get(room) ?? now;
       this.idleSince.set(room, since);
       if (now - since > IDLE_ROOM) {
-        for (const c of this.clients) if (c.room === room) c.socket.close(1000, 'idle');
+        this.dismiss((s) => s.room === room);
       }
     }
     this.measure(now);
+  }
+
+  /** Lets go of players who stopped playing. */
+  private dismiss(who: (s: Session) => boolean): void {
+    for (const s of [...this.sessions.values()].filter(who)) {
+      const { client } = s;
+      this.forget(s);
+      if (client) {
+        client.session = null;
+        client.socket.close(1000, 'idle');
+      }
+    }
   }
 
   private measure(now: number): void {

@@ -1,6 +1,6 @@
 # 5. Deploying on Render (free tier, by hand)
 
-Render facts checked 27 December 2026. The build and start commands work on the development computer. They have not been run on Render yet.
+Render facts checked 27 December 2026. These steps were used for the first deploy.
 
 ## Verdict
 
@@ -110,7 +110,8 @@ Render sets `PORT` itself, and the server must use it.
 **6. Updating**
 1. Push the code, then use **Manual Deploy** on the server first and the static site second.
 2. Deploy when nobody is playing, because it ends running matches.
-3. If it goes wrong, roll back to the previous deploy in the dashboard.
+3. Always deploy both. If the message format changed, an old page is told to reload, and cannot play online until the new page is up.
+4. If it goes wrong, roll back to the previous deploy in the dashboard.
 
 HTTPS is included, so there is no certificate to set up. A custom domain is optional.
 

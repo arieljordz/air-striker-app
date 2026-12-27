@@ -114,7 +114,7 @@ In those rounds the storm took 57 of 140 easy bots, 2 normal and no hard ones. T
 
 ## Phase 4: Online
 
-**Status (27 December 2026):** built and waiting for approval. Not yet on Render, and a real phone has not been tested.
+**Status (27 December 2026):** approved and live on Render. A real phone and two real devices together have not been tested yet.
 
 | Measured on the development computer | Result |
 |---|---|
@@ -123,6 +123,8 @@ In those rounds the storm took 57 of 140 easy bots, 2 normal and no hard ones. T
 | Processor time for one full room, without network handling | About 0.3% of one core |
 | Server memory with 4 full rooms | About 62 MB |
 | Download, compressed | About 172 KB |
+| On Render: one player and 7 bots | 1.3% to 3.5% of a processor, where the free tier allows 10% |
+| On Render: slowest server step | 190 ms once near the start, then under 2 ms |
 
 - [x] Delay, jitter and packet-loss simulator, built first
 - [x] Server, message checks, limits and protocol version
@@ -131,8 +133,8 @@ In those rounds the storm took 57 of 140 easy bots, 2 normal and no hard ones. T
 - [x] Compact binary snapshots, with traffic measured
 - [x] `/healthz`, waking message and room limit
 - [ ] Node 24, set on Render. Development so far used Node 22
-- [ ] First manual deploy to Render, done by you with [the guide](05-render-deployment.md)
-- [ ] CPU use measured on Render, to set the room limit and confirm the tick rate
+- [x] First manual deploy to Render, done by you with [the guide](05-render-deployment.md)
+- [ ] CPU use measured on Render with full rooms, to set the room limit. Only one player has been measured so far
 
 **Tests:** bad messages are rejected, prediction matches the server, compensation never exceeds 200 ms, and two automated clients finish a round.
 
@@ -142,12 +144,20 @@ Deploying this early matters. The free tier's limits could change the design, an
 
 ## Phase 5: Matchmaking
 
-- [ ] Queue by mode and place, start at 8 players or after 15 s
-- [ ] Bots fill seats, newcomers replace bots between rounds
-- [ ] Waiting players watch the current round
-- [ ] Stand-in bot, session key and return within 30 s
-- [ ] Clean pause when a phone locks or switches app
-- [ ] Load test at the room limit, kept short to save monthly traffic
+**Status (27 December 2026):** approved. Not on Render yet, and tested in a phone-sized browser rather than on a real phone.
+
+| Measured on the development computer | Result |
+|---|---|
+| 4 full rooms, 32 connected players, about 35 s | Nobody dropped, slowest server step 4.9 ms |
+| Getting the plane back after a drop, in the browser | Same seat, round and plane |
+
+- [x] Queue by mode and place, start at 8 players or after 15 s
+- [x] Bots fill seats, newcomers replace bots between rounds
+- [x] Waiting players watch the current round
+- [x] Stand-in bot, session key and return within 30 s
+- [x] Clean pause when a phone locks or switches app
+- [x] Load test at the room limit, on the development computer
+- [ ] The same on Render, once this version is deployed
 
 **Tests:** grouping, timeouts, returning alive, returning after being shot down, expired and invalid session keys.
 

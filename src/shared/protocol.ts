@@ -1,6 +1,6 @@
 /** Everything the page and the server must agree on. Change PROTOCOL whenever a message changes. */
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export const SOCKET_PATH = '/play';
 export const SEATS = 8;
 export const NAME_LENGTH = 14;
@@ -20,6 +20,13 @@ export const MAX_MESSAGE = 512;
 export const SKILLS = ['easy', 'normal', 'hard'] as const;
 export const PACES = ['slow', 'normal', 'fast'] as const;
 export const MAPS = ['coral-islands'] as const;
+export const MODES = ['solo'] as const;
+
+export type MapName = (typeof MAPS)[number];
+export type ModeName = (typeof MODES)[number];
+
+/** The socket was closed because the same player connected again, for example in another tab. */
+export const MOVED = 4001;
 
 export interface RoomSettings {
   map: (typeof MAPS)[number];
@@ -30,7 +37,9 @@ export interface RoomSettings {
 export const DEFAULT_SETTINGS: RoomSettings = { map: 'coral-islands', skill: 'normal', pace: 'normal' };
 
 export type ClientMessage =
-  | { t: 'hello'; v: number; name: string }
+  /** The key from an earlier welcome asks for the same seat back. */
+  | { t: 'hello'; v: number; name: string; key?: string }
+  | { t: 'find'; modes: ModeName[]; maps: MapName[] }
   | { t: 'create'; settings: RoomSettings }
   | { t: 'join'; code: string }
   | { t: 'set'; settings: RoomSettings }
@@ -41,17 +50,21 @@ export type ClientMessage =
 export type Refusal = 'full' | 'no-room' | 'busy' | 'closing';
 
 export interface RoomInfo {
+  /** Made by Find match, so there is no host and no settings. */
+  open: boolean;
   code: string;
   you: number;
   host: number;
-  members: { id: number; name: string }[];
+  members: { id: number; name: string; away: boolean }[];
   settings: RoomSettings;
   playing: boolean;
 }
 
 export interface RoundInfo {
-  /** Which plane is yours. */
+  /** Which plane is yours, or -1 to watch until the next round. */
   seat: number;
+  /** Where the round is now. Not always the countdown, because players can arrive late. */
+  phase: 'countdown' | 'round' | 'results';
   round: number;
   map: RoomSettings['map'];
   pace: RoomSettings['pace'];
@@ -60,7 +73,10 @@ export interface RoundInfo {
 }
 
 export type ServerMessage =
-  | { t: 'welcome' }
+  /** `back` means the seat was still there, and its room and round follow. */
+  | { t: 'welcome'; key: string; back: boolean }
+  /** Looking for a match: players found so far, and the most seconds left to wait. */
+  | { t: 'waiting'; players: number; seconds: number }
   | { t: 'reload' }
   | { t: 'refused'; why: Refusal }
   | ({ t: 'room' } & RoomInfo)
@@ -76,6 +92,14 @@ function readSettings(value: unknown): RoomSettings | null {
   const { map, skill, pace } = value as Record<string, unknown>;
   return oneOf(MAPS, map) && oneOf(SKILLS, skill) && oneOf(PACES, pace) ? { map, skill, pace } : null;
 }
+
+/** A list of known choices without repeats, or null if it is empty or anything in it is unknown. */
+function readChoices<T extends string>(list: readonly T[], value: unknown): T[] | null {
+  if (!Array.isArray(value) || !value.length || value.length > list.length) return null;
+  return value.every((v) => oneOf(list, v)) ? [...new Set(value as T[])] : null;
+}
+
+const KEY = /^[\w-]{22}$/;
 
 export function readCode(value: unknown): string | null {
   if (typeof value !== 'string') return null;
@@ -95,7 +119,14 @@ export function readClientMessage(text: string): ClientMessage | null {
   const m = value as Record<string, unknown>;
   switch (m.t) {
     case 'hello':
-      return Number.isInteger(m.v) && typeof m.name === 'string' ? { t: 'hello', v: m.v as number, name: m.name } : null;
+      if (!Number.isInteger(m.v) || typeof m.name !== 'string') return null;
+      if (m.key !== undefined && (typeof m.key !== 'string' || !KEY.test(m.key))) return null;
+      return { t: 'hello', v: m.v as number, name: m.name, ...(m.key ? { key: m.key as string } : {}) };
+    case 'find': {
+      const modes = readChoices(MODES, m.modes);
+      const maps = readChoices(MAPS, m.maps);
+      return modes && maps && { t: 'find', modes, maps };
+    }
     case 'create':
     case 'set': {
       const settings = readSettings(m.settings);

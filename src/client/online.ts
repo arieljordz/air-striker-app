@@ -1,0 +1,375 @@
+import { lineFrom } from '../shared/bad-line';
+import {
+  CODE_LENGTH,
+  DEFAULT_SETTINGS,
+  MAPS,
+  MODES,
+  readCode,
+  SEATS,
+  type ClientMessage,
+  type Refusal,
+  type RoomInfo,
+  type RoomSettings,
+  type RoundInfo,
+} from '../shared/protocol';
+import { Connection, serverAddress, type ConnectionState } from './connection';
+import { save, saved } from './saved';
+
+export interface OnlineEvents {
+  /** The room screen should show: just joined, or back from a match. */
+  onRoom(): void;
+  onRound(start: RoundInfo): void;
+  onBytes(bytes: Uint8Array): void;
+  onSkipping(): void;
+  onNotice(text: string): void;
+  /** The connection dropped and is being mended, or is well again. */
+  onReturning(returning: boolean): void;
+  /** Out of the room for a reason the player should read. */
+  onGone(why: string): void;
+}
+
+const REFUSALS: Record<Refusal, string> = {
+  full: 'That room is full.',
+  'no-room': 'No room has that code. Check it with your friend.',
+  busy: 'All rooms are in use right now. Try again in a few minutes, or fly a practice round.',
+  closing: 'The server is restarting. Try again in a minute.',
+};
+
+/** Any place and any way to play. There is only one of each until Phase 6. */
+const ANY_MATCH: ClientMessage = { t: 'find', modes: [...MODES], maps: [...MAPS] };
+const SEAT = 'air-striker-seat';
+/** Rounds send 20 messages a second, so this much silence means the connection is dead. */
+const SILENCE_MS = 5000;
+
+const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+/** Kept for this tab only, so a page that the phone threw away can still return to its seat. */
+const seat = {
+  get(): string | null {
+    try {
+      return sessionStorage.getItem(SEAT);
+    } catch {
+      return null;
+    }
+  },
+  set(key: string | null): void {
+    try {
+      if (key) sessionStorage.setItem(SEAT, key);
+      else sessionStorage.removeItem(SEAT);
+    } catch {
+      // Returning after a reload will not work, but the rest does
+    }
+  },
+};
+
+/** Finding a match, playing in a room with friends, and getting back in after a dropped connection. */
+export class Online {
+  room: RoomInfo | null = null;
+  private line: Connection | null = null;
+  /** What to ask for once connected. Kept while looking for a match, to ask again after a drop. */
+  private wish: ClientMessage | null = null;
+  /** False in the room screen. */
+  private inRound = false;
+  private skipping = false;
+  private lastHeard = 0;
+  /** While looking for a match: players found, and when it starts at the latest. */
+  private search: { players: number; startsAt: number } | null = null;
+
+  private readonly nameBoxes = [...document.querySelectorAll<HTMLInputElement>('.pilot-name')];
+  private readonly codeBox = byId<HTMLInputElement>('room-code');
+  private readonly statuses = [...document.querySelectorAll<HTMLElement>('.online-status')];
+  private readonly buttons = ['create-room', 'join-room', 'start-find'].map((id) => byId<HTMLButtonElement>(id));
+  private readonly choices = [...document.querySelectorAll<HTMLInputElement>('#lobby input[type="radio"]')];
+
+  constructor(private readonly events: OnlineEvents) {
+    for (const box of this.nameBoxes) {
+      box.value = saved.name;
+      box.addEventListener('input', () => {
+        for (const other of this.nameBoxes) if (other !== box) other.value = box.value;
+      });
+    }
+    this.codeBox.addEventListener('input', () => (this.codeBox.value = this.codeBox.value.toUpperCase()));
+    byId('create-room').addEventListener('click', () => this.enter({ t: 'create', settings: DEFAULT_SETTINGS }));
+    byId<HTMLFormElement>('find-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.find();
+    });
+    byId<HTMLFormElement>('join-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = readCode(this.codeBox.value);
+      if (code) this.enter({ t: 'join', code });
+      else this.say(`Type the ${CODE_LENGTH} letters of your friend's room code.`);
+    });
+    byId('start-room').addEventListener('click', () => this.line?.send({ t: 'start' }));
+    byId('copy-link').addEventListener('click', () => void this.share());
+    for (const input of this.choices) input.addEventListener('change', () => this.change());
+    setInterval(() => this.watch(), 500);
+  }
+
+  get isHost(): boolean {
+    return !!this.room && !this.room.open && this.room.host === this.room.you;
+  }
+
+  get returning(): boolean {
+    return this.line?.state === 'returning';
+  }
+
+  get hasName(): boolean {
+    return this.nameBoxes[0]!.value.trim() !== '';
+  }
+
+  /** Fills in the code from an invitation link. */
+  invite(code: string): void {
+    this.codeBox.value = code;
+    this.say(`You are invited to room ${code}. Type your name, then press Join.`);
+  }
+
+  focus(): void {
+    const box = this.nameBoxes.find((b) => b.offsetParent);
+    (this.hasName && box?.closest('#friends') ? this.codeBox : box)?.focus({ preventScroll: true });
+  }
+
+  find(): void {
+    this.enter(ANY_MATCH);
+  }
+
+  /** Leaves this match and looks for another. */
+  findAnother(): void {
+    if (!this.line) return;
+    this.line.send({ t: 'leave' });
+    this.room = null;
+    this.inRound = false;
+    seat.set(null);
+    this.wish = ANY_MATCH;
+    this.busy(true);
+    this.say('Looking for players...');
+    this.line.send(ANY_MATCH);
+  }
+
+  send(bytes: Uint8Array<ArrayBuffer>): void {
+    this.line?.send(bytes);
+  }
+
+  backToRoom(): void {
+    this.line?.send({ t: 'lobby' });
+  }
+
+  /** Leaves the room, or stops looking or trying to connect. */
+  leave(): void {
+    this.line?.leave();
+    this.forget();
+  }
+
+  /** The phone was locked or shows another app. Returns false when there is nothing to hang up. */
+  rest(): boolean {
+    this.line?.rest();
+    return this.line !== null;
+  }
+
+  wake(): void {
+    this.line?.wake();
+  }
+
+  /** After a reload, returns to the seat this tab had. Returns false when it had none. */
+  comeBack(): boolean {
+    const key = seat.get();
+    const url = serverAddress();
+    if (!key || !url) return false;
+    this.connect(url, key);
+    return true;
+  }
+
+  private forget(): void {
+    this.line = null;
+    this.room = null;
+    this.wish = null;
+    this.search = null;
+    this.inRound = false;
+    seat.set(null);
+    this.say('');
+    this.busy(false);
+  }
+
+  private gone(why: string): void {
+    const { room } = this;
+    this.leave();
+    if (room && !room.open) this.codeBox.value = room.code;
+    this.events.onGone(room && !room.open ? `${why} Your room was ${room.code}.` : why);
+  }
+
+  private say(text: string): void {
+    for (const s of this.statuses) s.textContent = text;
+  }
+
+  private busy(on: boolean): void {
+    for (const b of this.buttons) b.disabled = on;
+  }
+
+  private enter(wish: ClientMessage): void {
+    this.leave();
+    const url = serverAddress();
+    if (!url) {
+      this.say('Online play is not set up on this page yet.');
+      return;
+    }
+    save({ name: this.nameBoxes[0]!.value.trim() });
+    this.wish = wish;
+    this.busy(true);
+    this.say('Connecting...');
+    this.connect(url, null);
+  }
+
+  private connect(url: string, key: string | null): void {
+    this.line = new Connection(
+      url,
+      this.nameBoxes[0]!.value.trim() || 'Pilot',
+      key,
+      {
+        onState: (state) => this.onState(state),
+        onMessage: (message) => this.onMessage(message),
+        onBytes: (bytes) => {
+          this.lastHeard = performance.now();
+          this.skipping = false;
+          this.events.onBytes(bytes);
+        },
+      },
+      import.meta.env.DEV ? lineFrom(new URLSearchParams(location.search)) : null,
+    );
+  }
+
+  private onState(state: ConnectionState): void {
+    switch (state) {
+      case 'waking':
+        // After a reload a sleeping server means the seat is long gone
+        if (!this.wish) return this.gone('');
+        this.say('Waking the server. This can take a minute. You can go back and practise, then try again.');
+        break;
+      case 'returning':
+        this.search = null;
+        if (!this.room) this.say('Connecting again...');
+        this.events.onReturning(true);
+        break;
+      case 'open':
+        this.events.onReturning(false);
+        break;
+      case 'failed':
+        this.leave();
+        this.say('The server cannot be reached. Check your connection and try again.');
+        break;
+      case 'moved':
+        this.events.onReturning(false);
+        this.gone('You are now playing in another tab.');
+        break;
+      case 'lost':
+        this.events.onReturning(false);
+        this.gone('The connection was lost.');
+        break;
+    }
+  }
+
+  private onMessage(m: Parameters<ConstructorParameters<typeof Connection>[3]['onMessage']>[0]): void {
+    switch (m.t) {
+      case 'welcome':
+        if (m.back) break;
+        if (this.wish) this.line!.send(this.wish);
+        else this.gone('You were away too long, so your seat is gone.');
+        break;
+      case 'reload':
+        this.gone('This page is out of date. Reload it to play online.');
+        break;
+      case 'refused':
+        this.leave();
+        this.say(REFUSALS[m.why]);
+        break;
+      case 'waiting':
+        this.search = { players: m.players, startsAt: performance.now() + m.seconds * 1000 };
+        this.tellSearch();
+        break;
+      case 'room':
+        this.room = m;
+        this.wish = null;
+        this.search = null;
+        seat.set(this.line!.key);
+        this.say('');
+        this.busy(false);
+        this.show(m);
+        if (m.playing) break;
+        this.inRound = false;
+        this.events.onRoom();
+        break;
+      case 'round':
+        this.inRound = true;
+        this.skipping = false;
+        this.lastHeard = performance.now();
+        this.events.onRound(m);
+        break;
+      case 'skipping':
+        this.skipping = true;
+        this.events.onSkipping();
+        break;
+      case 'closing':
+        this.events.onNotice('The server is about to restart');
+        break;
+    }
+  }
+
+  private watch(): void {
+    this.tellSearch();
+    if (!this.inRound || this.skipping || document.hidden || this.line?.state !== 'open') return;
+    if (performance.now() - this.lastHeard > SILENCE_MS) this.line.redial();
+  }
+
+  private tellSearch(): void {
+    if (!this.search) return;
+    const { players, startsAt } = this.search;
+    const left = Math.max(0, Math.ceil((startsAt - performance.now()) / 1000));
+    this.say(`${players} of ${SEATS} players found. Starting in ${left} s, with bots in the empty places.`);
+  }
+
+  private show(room: RoomInfo): void {
+    byId('lobby-code').textContent = room.code;
+    byId('lobby-players').replaceChildren(
+      ...room.members.map(({ id, name, away }) => {
+        const item = document.createElement('li');
+        item.textContent = name;
+        const notes = [id === room.you && 'you', id === room.host && 'host', away && 'away'].filter(Boolean).join(', ');
+        if (notes) {
+          const tag = document.createElement('small');
+          tag.textContent = notes;
+          item.append(' ', tag);
+        }
+        return item;
+      }),
+    );
+    const { isHost } = this;
+    for (const input of this.choices) {
+      input.checked = room.settings[input.name === 'room-skill' ? 'skill' : 'pace'] === input.value;
+      input.disabled = !isHost;
+    }
+    byId('start-room').hidden = !isHost;
+    byId('lobby-status').textContent = isHost ? 'Bots fill the empty places.' : 'Waiting for the host to start.';
+  }
+
+  private change(): void {
+    const pick = (name: string): string => this.choices.find((c) => c.name === name && c.checked)!.value;
+    const settings = { ...this.room!.settings, skill: pick('room-skill'), pace: pick('room-pace') } as RoomSettings;
+    this.line?.send({ t: 'set', settings });
+  }
+
+  private async share(): Promise<void> {
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set('room', this.room!.code);
+    const button = byId('copy-link');
+    try {
+      if (matchMedia('(pointer: coarse)').matches && 'share' in navigator) await navigator.share({ url: url.href });
+      else {
+        await navigator.clipboard.writeText(url.href);
+        button.textContent = 'Link copied';
+        setTimeout(() => (button.textContent = 'Copy invite link'), 2000);
+      }
+    } catch {
+      // Closing the share sheet lands here too. The code on screen always works.
+      byId('lobby-status').textContent = `Tell your friends the code ${this.room?.code ?? ''}.`;
+    }
+  }
+}

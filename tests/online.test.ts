@@ -8,6 +8,7 @@ import { DT } from '../src/sim/const';
 import { idleInput, type PlaneInput } from '../src/sim/flight';
 import { coralIslands as map } from '../src/sim/maps/coral-islands';
 import { createRng, nextRandom } from '../src/sim/rng';
+import type { Room } from '../src/sim/room';
 import type { BotBrain } from '../src/sim/state';
 
 /** Sends things through a pretend line, on pretend time, so whole matches run in seconds. */
@@ -33,6 +34,8 @@ class Player {
   corrections: number[] = [];
   results: number[][] = [];
   cuts = 0;
+  /** False while the connection is down. */
+  connected = true;
   private readonly up: Pipe<Uint8Array>;
   private readonly down: Pipe<string | Uint8Array>;
   private round = 0;
@@ -45,7 +48,9 @@ class Player {
   ) {
     const rng = createRng(id * 77);
     const random = () => nextRandom(rng);
-    this.up = new Pipe(line, random, (bytes) => match.room.input(id, readInputs(bytes)!));
+    this.up = new Pipe(line, random, (bytes) => {
+      if (this.connected) match.room.input(id, readInputs(bytes)!);
+    });
     this.down = new Pipe(line, random, (message) => this.hear(message));
     match.room.add({
       id,
@@ -55,11 +60,22 @@ class Player {
     });
   }
 
+  drop(): void {
+    this.connected = false;
+    this.match.room.away(this.id);
+  }
+
+  comeBack(): void {
+    this.connected = true;
+    this.match.room.back(this.id);
+  }
+
   private hear(message: string | Uint8Array): void {
+    if (!this.connected) return;
     this.bytesIn += message.length;
     if (typeof message !== 'string') {
       this.link?.receive(message);
-      if (this.link && this.link.room.phase === 'round' && this.link.room.world.fighters[this.link.me]!.alive) {
+      if (this.link && this.link.room.phase === 'round' && this.link.room.world.fighters[this.link.me]?.alive) {
         this.corrections.push(this.link.health.correction);
       }
       return;
@@ -74,7 +90,7 @@ class Player {
     this.up.flush(this.match.now);
     this.down.flush(this.match.now);
     const { link } = this;
-    if (!link) return;
+    if (!link || !this.connected) return;
     link.tick(this.pilot(link));
     if (link.cut) {
       link.cut = false;
@@ -117,8 +133,8 @@ function goodPilot(): Pilot {
       world = room.world;
       brain = createBrain('hard', room.world);
     }
-    const f = room.world.fighters[me]!;
-    return f.alive && room.phase !== 'countdown' ? thinkBot(room.world, f, brain!) : idleInput();
+    const f = room.world.fighters[me];
+    return f?.alive && room.phase !== 'countdown' ? thinkBot(room.world, f, brain!) : idleInput();
   };
 }
 
@@ -173,6 +189,116 @@ test('someone who leaves is replaced by a bot, and the round goes on', () => {
   match.run(400, () => a.results.length > 0);
   expect(a.results).toHaveLength(1);
   expect(match.room.members).toHaveLength(1);
+});
+
+/** The server's own view of the match. */
+const truth = (match: Match) => (match.room as unknown as { sim: Room }).sim;
+
+describe('losing the connection', () => {
+  test('a bot flies meanwhile, and the player gets the same plane and score back', () => {
+    const match = new Match({ skill: 'easy', pace: 'slow' });
+    const a = match.join(FAR, () => idleInput());
+    match.join(FAR, () => idleInput());
+    match.room.start();
+    match.run(9);
+    const plane = truth(match).world.fighters[0]!;
+    Object.assign(plane, { score: 350, eliminations: 2 });
+    match.run(0.5);
+    a.drop();
+    match.run(3);
+    expect(plane.bot).not.toBeNull();
+    // Whatever the bot earns is not the player's
+    plane.score += 500;
+    match.run(5);
+    expect(plane).toMatchObject({ alive: true, score: 350, eliminations: 2 });
+    a.comeBack();
+    match.run(2);
+    expect(plane.bot).toBeNull();
+    const { room, me } = a.link!;
+    expect(me).toBe(0);
+    expect(room.phase).toBe('round');
+    const seen = room.world.fighters[0]!;
+    expect(seen).toMatchObject({ alive: true, score: 350, eliminations: 2 });
+    expect(Math.hypot(seen.x - plane.x, seen.y - plane.y, seen.z - plane.z)).toBeLessThan(60);
+    a.corrections = [];
+    match.run(3);
+    expect(typical(a.corrections, 0.9)).toBeLessThan(1.7);
+    // Points count again
+    plane.score += 100;
+    match.run(0.5);
+    expect(plane.score).toBe(450);
+  });
+
+  test('someone shot down meanwhile comes back to watch, with their place', () => {
+    const match = new Match({ skill: 'easy' });
+    const a = match.join(FAR, () => idleInput());
+    match.join(FAR, () => idleInput());
+    match.room.start();
+    match.run(9);
+    a.drop();
+    match.run(1);
+    truth(match).world.fighters[0]!.health = 0;
+    match.run(1);
+    a.comeBack();
+    match.run(1);
+    const seen = a.link!.room.world.fighters[0]!;
+    expect(seen.alive).toBe(false);
+    expect(seen.place).toBe(truth(match).world.fighters[0]!.place);
+    expect(seen.place).toBeGreaterThan(0);
+    expect(a.link!.room.phase).toBe('round');
+  });
+
+  test('coming back during the results shows them, and the next round is normal', () => {
+    const match = new Match({ skill: 'hard', pace: 'fast' });
+    const a = match.join(CLEAN, () => idleInput());
+    const b = match.join(CLEAN, goodPilot());
+    match.room.start();
+    match.run(20);
+    a.drop();
+    match.run(400, () => b.results.length > 0);
+    a.comeBack();
+    match.run(1);
+    expect(a.link!.room.phase).toBe('results');
+    match.run(30, () => a.link!.room.round === 2 && a.link!.room.phase === 'round');
+    expect(a.link!.room.world.fighters[a.link!.me]!.alive).toBe(true);
+    match.run(1);
+    expect(truth(match).world.fighters[a.link!.me]!.bot).toBeNull();
+  });
+
+  test('a silent connection counts too, until it speaks again', () => {
+    const match = new Match({ skill: 'easy' });
+    const a = match.join(CLEAN, () => idleInput());
+    match.room.start();
+    match.run(9);
+    const { link } = a;
+    a.link = null;
+    match.run(3);
+    expect(truth(match).world.fighters[0]!.bot).not.toBeNull();
+    expect(match.room.idlers()).toEqual([]);
+    a.link = link;
+    match.run(3);
+    expect(truth(match).world.fighters[0]!.bot).toBeNull();
+  });
+});
+
+test('a late player watches the round as it is, then flies in the next one', () => {
+  const match = new Match({ skill: 'easy', pace: 'fast' });
+  const a = match.join(CLEAN, goodPilot());
+  match.room.start();
+  match.run(12);
+  const b = match.join(FAR, goodPilot());
+  match.run(1.5);
+  const { room } = b.link!;
+  expect(b.link!.me).toBe(-1);
+  expect(room.phase).toBe('round');
+  const real = truth(match).world;
+  expect(room.world.fighters.map((f) => f.alive)).toEqual(real.fighters.map((f) => f.alive));
+  expect(room.world.fighters.map((f) => f.score)).toEqual(real.fighters.map((f) => f.score));
+  expect(real.tick - room.world.tick).toBeLessThan(40);
+  match.run(500, () => b.link!.room.round === 2 && b.link!.room.phase === 'round');
+  expect(b.link!.me).toBe(1);
+  expect(room.entrants.filter((e) => e.bot)).toHaveLength(6);
+  expect(a.link!.me).toBe(0);
 });
 
 test('a frozen page rejoins the round where it is now', () => {

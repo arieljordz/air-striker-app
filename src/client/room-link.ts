@@ -10,7 +10,7 @@ import type { Entrant } from '../sim/world';
 export interface RoomLink {
   /** The latest state. A new round replaces `room.world`. */
   readonly room: Readonly<Room>;
-  /** Which plane belongs to this player. */
+  /** Which plane belongs to this player, or -1 when only watching. */
   readonly me: number;
   /** Online rounds never pause. */
   readonly online: boolean;

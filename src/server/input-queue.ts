@@ -12,6 +12,8 @@ const GROW_EVERY = 15;
 /** How often the wait may shrink by one tick when inputs arrive early. */
 const SHRINK_EVERY = 120;
 const SPARE = 3;
+/** Ticks without input before a bot should take over. */
+const SILENT = 90;
 
 export interface NextInput {
   input: SentInput;
@@ -34,7 +36,17 @@ export class InputQueue {
   private sinceShrink = 0;
   private leastSpare = MOST;
 
-  constructor(private readonly round: number) {}
+  /** `asleep` counts the player as silent until their first inputs arrive. */
+  constructor(
+    private readonly round: number,
+    asleep = false,
+  ) {
+    if (asleep) this.missing = SILENT;
+  }
+
+  get silent(): boolean {
+    return this.missing >= SILENT;
+  }
 
   get length(): number {
     return this.waiting.size;
@@ -50,7 +62,10 @@ export class InputQueue {
 
   next(): NextInput {
     if (!this.started) {
-      if (this.waiting.size < START_WITH) return this.lastUsed;
+      if (this.waiting.size < START_WITH) {
+        this.missing++;
+        return this.lastUsed;
+      }
       this.started = true;
       this.ack = Math.min(...this.waiting.keys()) - 1;
     }

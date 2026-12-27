@@ -67,13 +67,27 @@ Development-only type packages (`@types/node`, `@types/three`, `@types/ws`, `@ty
 |---|---|---|
 | 49 | New library | `ws`, the usual WebSocket library for Node |
 | 50 | Host settings | Bot skill and storm speed (slow, normal, fast). Place is fixed until there is a second one |
-| 51 | Joining during a round | The player waits in the room and flies in the next round |
+| 51 | Joining during a round | The player watches, and flies in the next round |
 | 52 | All humans are out | The server finishes the round at 10 times speed, after 3 s |
 | 53 | Names | Up to 14 characters, with hidden and direction-changing characters removed. The word filter comes with the leaderboard |
 | 54 | Personal best online | Not saved. It is for practice only |
 | 55 | Pausing online | The menu opens, but the plane flies on without you |
-| 56 | Losing the connection | The player returns to the title and the old room code is kept. Taking the same seat back comes in Phase 5 |
+| 56 | Losing the connection | The player returns to the title and the old room code is kept. Since Phase 5 the game first tries to get the same seat back |
 | 57 | Limits | 80 connections, 12 per address, 4 rooms unless `MAX_ROOMS` says otherwise. Rooms close after 15 idle minutes |
+
+**Added while building Phase 5**
+
+| # | Point | Choice |
+|---|---|---|
+| 58 | Find match when a match is already on | The player joins one with a free seat and watches until the next round. Waiting up to 15 s for a new match comes second. This brings the few early players together |
+| 59 | Find another match | Never leads back to the same round, unless the server has no space for a new one |
+| 60 | How long is a seat kept? | 30 s during play. 5 minutes in the room screen, because people switch apps to send the invite |
+| 61 | Connected but silent, such as a hidden computer tab | A bot takes over after 1.5 s without input. After 2 minutes the seat is lost |
+| 62 | The score while a bot flies | Stays as it was. The player earns again once they are back |
+| 63 | Returning after a page reload | Works in the same tab, because the secret key is kept for that tab only |
+| 64 | The same player in two tabs | The newest one gets the seat, and the other says so |
+| 65 | Breaking the rules, such as damaged messages | The player is removed and the seat is not kept |
+| 66 | Choosing modes and places in Find match | The server groups by both already. The choice appears in Phase 6, when there is more than one |
 
 ## Rounds and storm
 

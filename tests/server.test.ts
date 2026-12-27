@@ -63,9 +63,9 @@ function connect(origin: string | undefined = PAGE, path = SOCKET_PATH): Promise
   });
 }
 
-async function greet(name = 'Ann'): Promise<Caller> {
+async function greet(name = 'Ann', key?: string): Promise<Caller> {
   const c = await connect();
-  c.say({ t: 'hello', v: PROTOCOL, name });
+  c.say({ t: 'hello', v: PROTOCOL, name, key });
   await c.until(() => c.last('welcome'));
   return c;
 }
@@ -173,4 +173,128 @@ test('warns players before it stops', async () => {
   await c.until(() => c.closed);
   expect(c.last('closing')).toBeDefined();
   expect(c.closed).toBe(1012);
+});
+
+const FIND = { t: 'find', modes: ['solo'], maps: ['coral-islands'] };
+
+test('finding a match: waits, starts with bots, and lets others in for the next round', async () => {
+  await open({ matchWait: 300 });
+  const a = await greet('Ann');
+  a.say(FIND);
+  expect(await a.until(() => a.last('waiting'))).toMatchObject({ players: 1, seconds: 1 });
+  const b = await greet('Ben');
+  b.say(FIND);
+  await a.until(() => a.last('waiting')!.players === 2);
+  const [one, two] = await Promise.all([a.until(() => a.last('round')), b.until(() => b.last('round'))]);
+  expect([one.seat, two.seat]).toEqual([0, 1]);
+  expect(one.planes.filter((p) => p.bot)).toHaveLength(6);
+  expect(a.last('room')).toMatchObject({ open: true, playing: true });
+  // Nobody is in charge of an open match
+  a.say({ t: 'lobby' });
+
+  const c = await greet('Cat');
+  c.say(FIND);
+  expect(await c.until(() => c.last('round'))).toMatchObject({ seat: -1 });
+  await c.until(() => c.snapshots.length > 2);
+  expect(readSnapshot(c.snapshots[0]!)).toMatchObject({ cut: true, own: null });
+  expect(readSnapshot(c.snapshots[0]!)!.stats).not.toBeNull();
+  // Room codes only open private rooms
+  const d = await greet('Dan');
+  d.say({ t: 'join', code: c.last('room')!.code });
+  expect((await d.until(() => d.last('refused'))).why).toBe('no-room');
+  expect(game.health()).toMatchObject({ rooms: 1 });
+});
+
+test('eight players do not have to wait', async () => {
+  await open({ matchWait: 60_000 });
+  const all = await Promise.all(Array.from({ length: 8 }, (_, i) => greet(`P${i}`)));
+  for (const c of all) c.say(FIND);
+  const rounds = await Promise.all(all.map((c) => c.until(() => c.last('round'))));
+  expect(rounds.map((r) => r.seat).sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  expect(rounds[0]!.planes.some((p) => p.bot)).toBe(false);
+});
+
+test('leaving a match leads to a new one, not back to the same round', async () => {
+  await open({ matchWait: 200 });
+  const [a, b] = [await greet('Ann'), await greet('Ben')];
+  a.say(FIND);
+  b.say(FIND);
+  await Promise.all([a.until(() => a.last('round')), b.until(() => b.last('round'))]);
+  const before = a.last('room')!.code;
+  a.say({ t: 'leave' });
+  a.say(FIND);
+  await a.until(() => a.last('room')!.code !== before);
+  expect(a.last('round')!.seat).toBe(0);
+});
+
+test('says so when there is no space for another match', async () => {
+  await open({ maxRooms: 1 });
+  const a = await greet();
+  a.say({ t: 'create', settings: DEFAULT_SETTINGS });
+  await a.until(() => a.last('room'));
+  const b = await greet();
+  b.say(FIND);
+  expect((await b.until(() => b.last('refused'))).why).toBe('busy');
+});
+
+async function inMatch(): Promise<{ player: Caller; key: string; code: string }> {
+  const player = await greet('Ann');
+  const { key } = player.last('welcome')!;
+  player.say({ t: 'create', settings: DEFAULT_SETTINGS });
+  const { code } = await player.until(() => player.last('room'));
+  player.say({ t: 'start' });
+  await player.until(() => player.last('round'));
+  return { player, key, code };
+}
+
+test('the right key gives the same seat back after a drop', async () => {
+  await open();
+  const { player, key, code } = await inMatch();
+  player.socket.terminate();
+  await player.until(() => player.closed);
+  const again = await greet('Someone else', key);
+  expect(again.last('welcome')).toEqual({ t: 'welcome', key, back: true });
+  await again.until(() => again.last('round'));
+  expect(again.last('room')!.code).toBe(code);
+  expect(again.last('room')!.members.map((m) => m.name)).toEqual(['Ann']);
+  expect(again.last('round')!.seat).toBe(0);
+  await again.until(() => again.snapshots.length > 0);
+  expect(readSnapshot(again.snapshots[0]!)!.own).not.toBeNull();
+});
+
+test('the key works before the server notices the drop, and closes the old connection', async () => {
+  await open();
+  const { player, key } = await inMatch();
+  const again = await greet('Ann', key);
+  expect(again.last('welcome')!.back).toBe(true);
+  await player.until(() => player.closed === 4001);
+  await again.until(() => again.snapshots.length > 3);
+  expect(again.last('room')!.members).toHaveLength(1);
+});
+
+test('wrong, expired and given-up keys lead nowhere', async () => {
+  await open({ holdSeat: 0 });
+  const wrong = await greet('Eve', 'A'.repeat(22));
+  expect(wrong.last('welcome')!.back).toBe(false);
+  expect(wrong.last('welcome')!.key).not.toBe('A'.repeat(22));
+
+  const gone = await inMatch();
+  gone.player.say({ t: 'leave' });
+  gone.player.socket.close();
+  await gone.player.until(() => gone.player.closed);
+  expect((await greet('Ann', gone.key)).last('welcome')!.back).toBe(false);
+
+  const late = await inMatch();
+  late.player.socket.terminate();
+  await late.player.until(() => (game.health() as { rooms: number }).rooms === 0);
+  expect((await greet('Ann', late.key)).last('welcome')!.back).toBe(false);
+});
+
+test('rule breakers do not keep their seat', async () => {
+  await open();
+  const { player, key } = await inMatch();
+  player.socket.send('nonsense');
+  await player.until(() => player.closed === 1008);
+  expect((await greet('Ann', key)).last('welcome')!.back).toBe(false);
+  expect(game.health()).toMatchObject({ rooms: 0 });
 });

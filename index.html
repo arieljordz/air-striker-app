@@ -51,6 +51,7 @@
       <div class="row">
         <button id="watch-next" class="plain" type="button">Watch next plane</button>
         <button id="skip" class="plain" type="button">Skip to results</button>
+        <button id="new-match" class="plain" type="button">Find another match</button>
       </div>
     </section>
 
@@ -89,8 +90,9 @@
       <p id="best"></p>
       <p id="notice" role="status"></p>
       <div class="row">
-        <button id="play" class="main" type="button">Practice</button>
+        <button id="play-find" class="main" type="button">Find match</button>
         <button id="play-friends" class="main" type="button">Play with friends</button>
+        <button id="play" class="main" type="button">Practice</button>
         <button id="leave" class="plain" type="button">Leave round</button>
         <button id="sound" class="plain" type="button"></button>
       </div>
@@ -109,9 +111,19 @@
       </ul>
     </main>
 
+    <section id="find" class="sheet">
+      <h2>Find match</h2>
+      <form id="find-form" class="row">
+        <label class="field">Your name <input class="pilot-name" type="text" maxlength="14" autocomplete="nickname" spellcheck="false" /></label>
+        <button id="start-find" class="main" type="submit">Find match</button>
+      </form>
+      <p class="online-status" role="status"></p>
+      <button id="find-back" class="plain" type="button">Back</button>
+    </section>
+
     <section id="friends" class="sheet">
       <h2>Play with friends</h2>
-      <label class="field">Your name <input id="pilot-name" type="text" maxlength="14" autocomplete="nickname" spellcheck="false" /></label>
+      <label class="field">Your name <input class="pilot-name" type="text" maxlength="14" autocomplete="nickname" spellcheck="false" /></label>
       <div class="row">
         <button id="create-room" class="main" type="button">Create a room</button>
         <form id="join-form" class="row">
@@ -119,7 +131,7 @@
           <button id="join-room" class="plain" type="submit">Join</button>
         </form>
       </div>
-      <p id="friends-status" role="status"></p>
+      <p class="online-status" role="status"></p>
       <button id="friends-back" class="plain" type="button">Back</button>
     </section>
 
@@ -153,6 +165,11 @@
         </div>
       </div>
     </section>
+
+    <div id="returning" role="status">
+      <p>Connection lost. Getting you back in...</p>
+      <p>A bot is looking after your plane.</p>
+    </div>
 
     <div id="rotate"><p>Rotate your phone to fly</p></div>
     <pre id="debug" hidden></pre>

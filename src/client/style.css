@@ -70,8 +70,10 @@ button:focus-visible {
 [data-screen='flying'] #menu,
 [data-screen='watching'] #menu,
 [data-screen='results'] #menu,
+[data-screen='find'] #menu,
 [data-screen='friends'] #menu,
 [data-screen='lobby'] #menu,
+[data-screen='find'] #hud,
 [data-screen='friends'] #hud,
 [data-screen='lobby'] #hud,
 [data-screen='title'] #hud,
@@ -778,13 +780,17 @@ body:not(.touch) #board-button {
   font-size: 18px;
 }
 
+body:not([data-screen='find']) #find,
 body:not([data-screen='friends']) #friends,
 body:not([data-screen='lobby']) #lobby,
+[data-screen='paused'] #play-find,
 [data-screen='paused'] #play-friends,
+body:not(.open-match) #new-match,
+body:not(.returning) #returning,
 .online #skip,
 .online #next-round,
 #notice:empty,
-#friends-status:empty,
+.online-status:empty,
 [hidden] {
   display: none !important;
 }
@@ -829,7 +835,7 @@ input[type='text']:focus-visible {
   outline-offset: 3px;
 }
 
-#pilot-name {
+.pilot-name {
   width: 12em;
 }
 
@@ -842,7 +848,7 @@ input[type='text']:focus-visible {
   opacity: 0.6;
 }
 
-#friends-status,
+.online-status,
 #notice {
   max-width: 34em;
 }
@@ -887,4 +893,27 @@ input[type='text']:focus-visible {
 
 .choice input:disabled:not(:checked) + span {
   opacity: 0.55;
+}
+
+#returning {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  font-size: 20px;
+  background: rgb(8 45 72 / 0.6);
+}
+
+#returning p:first-child {
+  font-size: 28px;
+  font-weight: 800;
+}
+
+@media (max-height: 480px) {
+  #menu .main {
+    padding-inline: 24px;
+  }
 }

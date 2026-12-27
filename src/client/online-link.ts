@@ -95,12 +95,14 @@ export class OnlineLink implements RoomLink {
     room.entrants = start.planes.map(({ name, bot }) => (bot ? { name, bot: 'normal' } : { name }));
     room.world = createWorld(this.map, 0, room.entrants, start.shift, start.pace);
     room.pace = start.pace;
-    room.phase = 'countdown';
-    room.clock = ROUND.countdownSeconds;
+    const early = start.phase === 'countdown';
+    room.phase = early ? 'countdown' : 'round';
+    room.clock = early ? ROUND.countdownSeconds : 0;
     room.round = start.round;
     this.me = start.seat;
-    this.truth = { ...room.world.fighters[this.me]! };
-    this.wait = ROUND.countdownSeconds / DT;
+    const mine = room.world.fighters[this.me];
+    this.truth = mine ? { ...mine } : null;
+    this.wait = early ? ROUND.countdownSeconds / DT : 0;
     this.roundTick = 0;
     this.lastId = 0;
     this.pending = [];
@@ -128,9 +130,9 @@ export class OnlineLink implements RoomLink {
       (mine ? this.urgent : this.events).push(e);
     }
     if (s.cut) this.skipping = false;
-    const me = this.room.world.fighters[this.me]!;
+    const me = this.room.world.fighters[this.me];
     const mine = s.planes[this.me];
-    if (mine) me.health = mine.health;
+    if (me && mine) me.health = mine.health;
     if (s.own && this.truth) this.correct(s, s.own);
     else this.truth = null;
   }
@@ -273,6 +275,10 @@ export class OnlineLink implements RoomLink {
     const next = list[1];
     const b = next && !next.cut ? next : null;
     const past = this.view - a.net;
+    if (!this.truth && a.phase !== 'results') {
+      this.room.phase = a.phase;
+      this.room.clock = Math.max(0, a.clock - past) * DT;
+    }
     const t = b ? past / (b.net - a.net) : 0;
     world.tick = a.phase === 'countdown' ? 0 : a.worldTick + Math.min(past, b ? past : COAST);
     a.planes.forEach((from, i) => {
