@@ -35,7 +35,8 @@ const warnWithoutServer: Plugin = {
 export default defineConfig({
   plugins: [onlineInDevelopment, warnWithoutServer],
   build: { outDir: 'dist/client', emptyOutDir: true },
-  server: { port: 5173 },
+  // Browser tests write their results here while the page is open
+  server: { port: 5173, watch: { ignored: ['**/test-results/**', '**/playwright-report/**'] } },
   // Whole simulated rounds take a while when every test file runs at once
-  test: { testTimeout: 120_000, hookTimeout: 60_000 },
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 120_000, hookTimeout: 60_000 },
 });

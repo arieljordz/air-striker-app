@@ -11,6 +11,8 @@
     "dev:phone": "vite --host",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
     "build:client": "vite build",
     "build:server": "vite build --ssr src/server/index.ts --outDir dist/server",
     "start": "node dist/server/index.js",
@@ -25,6 +27,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "@types/three": "^0.188.0",

@@ -17,7 +17,8 @@ Open the address it prints. Practice and online play both work, with nothing els
 |---|---|
 | `npm run dev` | Runs the page and the game server together |
 | `npm run dev:phone` | The same, also reachable from a phone on the same Wi-Fi |
-| `npm test` | Runs every test. Takes a minute or two |
+| `npm test` | Runs every test except the browser tests. Takes a minute or two |
+| `npm run test:e2e` | Plays the game in a real browser with Playwright. See [Browser tests](#browser-tests) |
 | `npm run check` | Types, tests and both builds. Run it before every deploy |
 | `npm run build:client` | Builds the page into `dist/client` |
 | `npm run build:server` | Builds the server into `dist/server` |
@@ -25,6 +26,16 @@ Open the address it prints. Practice and online play both work, with nothing els
 | `npm run scores -- backup` | Saves the high scores to a file. See [Backups](docs/05-render-deployment.md#backups) |
 
 Press the backquote key, or add `?debug` to the address, to see the frame rate. In development, `?debug&lag=150&jitter=30&loss=2` pretends the connection is bad.
+
+## Browser tests
+
+Install the browser once, and again after updating Playwright:
+
+```
+npx playwright install chromium
+```
+
+`npm run test:e2e` starts its own copy of the game on port 5199, so `npm run dev` can stay open. Only `e2e/drawing.spec.ts` draws the 3D scene, because without a graphics card that takes nearly all of the computer. `npm run test:e2e:ui` shows them step by step, and `npx playwright show-report` opens the last results. They are not part of `npm run check`.
 
 ## Settings from outside
 
@@ -49,6 +60,7 @@ Files named `.env*` and the `backups` folder are ignored by Git. Never commit a 
 | `src/client` | Drawing, sound, controls and screens | `sim`, `shared` |
 | `src/server` | Rooms, finding matches, high scores | `sim`, `shared` |
 | `tests` | Tests, including one that enforces this table | everything |
+| `e2e` | Browser tests | The running page |
 
 Things to know before changing something:
 
