@@ -1,4 +1,5 @@
-import { choose, expect, expectScreen, openGame, test } from './game';
+import { devices } from '@playwright/test';
+import { choose, expect, expectScreen, openGame, startPractice, test } from './game';
 
 test.beforeEach(({ page }) => openGame(page));
 
@@ -66,4 +67,45 @@ test('broken saved settings do not stop the game', async ({ page }) => {
   await openGame(page);
   await page.locator('#open-settings').click();
   await expect(page.locator('#sensitivity-value')).toHaveText('100%');
+});
+
+test('the install button shows when the browser offers it, and asks once', async ({ page }) => {
+  const install = page.getByRole('button', { name: 'Install app' });
+  await expect(install).toBeHidden();
+  // Playwright's browser never makes the real offer
+  const offer = (): Promise<void> =>
+    page.evaluate(() => {
+      const asked = (): Promise<void> => {
+        document.body.dataset.asked = String(Number(document.body.dataset.asked ?? 0) + 1);
+        return Promise.resolve();
+      };
+      dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt: asked }));
+    });
+  await offer();
+  await install.click();
+  await expect(page.locator('body')).toHaveAttribute('data-asked', '1');
+  await expect(install).toBeHidden();
+
+  await offer();
+  await expect(install).toBeVisible();
+  await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
+  await expect(install).toBeHidden();
+});
+
+test('the install button is not in the way of a paused round', async ({ page }) => {
+  await page.evaluate(() => dispatchEvent(new Event('beforeinstallprompt', { cancelable: true })));
+  await expect(page.locator('#install')).toBeVisible();
+  await startPractice(page);
+  await page.keyboard.press('Escape');
+  await expectScreen(page, 'paused');
+  await expect(page.locator('#install')).toBeHidden();
+});
+
+test.describe('on an iPhone', () => {
+  test.use({ userAgent: devices['iPhone 15'].userAgent });
+
+  test('the install button explains how', async ({ page }) => {
+    await page.getByRole('button', { name: 'Install app' }).click();
+    await expect(page.locator('#notice')).toContainText('Add to Home Screen');
+  });
 });

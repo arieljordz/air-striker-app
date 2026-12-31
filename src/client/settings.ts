@@ -66,22 +66,31 @@ export function bindSettings(changed: () => void): void {
   bindInstall();
 }
 
-/** Offers the home screen, where the browser can do it, and explains it on iPhones, where it cannot. */
+/** Shows the install button where the browser can install the game. iPhones cannot ask, so there it explains how. */
 function bindInstall(): void {
   const button = byId('install');
-  const hint = byId('install-hint');
   const installed = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || 'standalone' in navigator && !!navigator.standalone;
   const apple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  hint.hidden = installed || !apple;
+  button.hidden = installed || !apple;
   let offer: InstallOffer | null = null;
   addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     offer = e as InstallOffer;
     button.hidden = false;
   });
-  button.addEventListener('click', () => {
+  // Also when the player installs from the browser's own menu
+  addEventListener('appinstalled', () => {
+    offer = null;
     button.hidden = true;
-    void offer?.prompt().catch(() => {});
+  });
+  button.addEventListener('click', () => {
+    if (!offer) {
+      byId('notice').textContent = 'To install the game, tap Share, then Add to Home Screen.';
+      return;
+    }
+    // An offer works only once. The browser makes a new one if the player may be asked again.
+    button.hidden = true;
+    void offer.prompt().catch(() => {});
     offer = null;
   });
 }

@@ -192,6 +192,7 @@ h1 {
 }
 
 #best:empty,
+[data-screen='paused'] #install,
 body:not([data-screen='paused']) #leave {
   display: none;
 }
